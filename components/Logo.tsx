@@ -1,23 +1,21 @@
 export default function Logo({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
   const sizeMap = {
-    sm: 'text-xl',
-    md: 'text-2xl',
-    lg: 'text-4xl',
+    sm: 'text-2xl',
+    md: 'text-3xl',
+    lg: 'text-5xl',
   }
   return (
     <div className="flex flex-col items-start gap-0.5">
       <span
-        className={`logo-text tracking-wide ${sizeMap[size]}`}
+        className={`wordmark leading-none ${sizeMap[size]}`}
         style={{ color: '#f0ece4' }}
       >
-        hercoach{' '}
-        <span style={{ color: 'rgba(240,236,228,0.4)', fontStyle: 'normal' }}>·</span>{' '}
-        Jess
+        hercoach.jess
       </span>
       {size !== 'sm' && (
         <span
-          className="text-xs tracking-widest uppercase"
-          style={{ color: 'rgba(240,236,228,0.35)', fontFamily: 'var(--font-jost)', letterSpacing: '0.2em' }}
+          className="wordmark-tagline text-[10px]"
+          style={{ color: 'rgba(240,236,228,0.45)' }}
         >
           Less restriction. More you.
         </span>

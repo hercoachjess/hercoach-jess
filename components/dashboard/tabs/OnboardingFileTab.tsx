@@ -6,6 +6,7 @@ import Card, { CardHeader, CardBody } from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Modal from '@/components/ui/Modal'
 import { createClient } from '@/lib/supabase/client'
+import { previewPdf, downloadPdf, pdfFilename } from '@/lib/pdf-client'
 import type { Client, OnboardingPayload, OnboardingSubmission } from '@/types'
 
 interface Props {
@@ -19,7 +20,7 @@ export default function OnboardingFileTab({ onboarding, client }: Props) {
   const [editPayload, setEditPayload] = useState<OnboardingPayload | null>(null)
   const [saving, setSaving] = useState(false)
   const [editError, setEditError] = useState('')
-  const [pdfBusy, setPdfBusy] = useState<'view' | 'share' | null>(null)
+  const [pdfBusy, setPdfBusy] = useState<'view' | 'download' | 'share' | null>(null)
   const [pdfError, setPdfError] = useState('')
   const [shareMenuOpen, setShareMenuOpen] = useState(false)
   const [shareUrl, setShareUrl] = useState<string | null>(null)
@@ -87,22 +88,31 @@ export default function OnboardingFileTab({ onboarding, client }: Props) {
     setPdfBusy('view'); setPdfError('')
     try {
       if (!onboarding) throw new Error('No onboarding submission.')
-      const res = await fetch('/api/pdf/onboarding', {
+      const fetcher = () => fetch('/api/pdf/onboarding', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ clientId: onboarding.client_id, mode: 'inline' }),
       })
-      if (!res.ok) {
-        const j = await res.json().catch(() => ({ error: 'Unknown error' }))
-        throw new Error(j.error || 'Failed to render PDF')
-      }
-      const blob = await res.blob()
-      const blobUrl = URL.createObjectURL(blob)
-      window.open(blobUrl, '_blank')
-      // Revoke after a delay so the new tab has time to load it.
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000)
+      await previewPdf(fetcher, pdfFilename({ kind: 'onboarding', clientName: client?.full_name, date: onboarding.created_at }))
     } catch (e: unknown) {
       setPdfError(e instanceof Error ? e.message : 'Failed to open PDF.')
+    } finally {
+      setPdfBusy(null)
+    }
+  }
+
+  async function downloadPdfFile() {
+    setPdfBusy('download'); setPdfError('')
+    try {
+      if (!onboarding) throw new Error('No onboarding submission.')
+      const fetcher = () => fetch('/api/pdf/onboarding', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientId: onboarding.client_id, mode: 'inline' }),
+      })
+      await downloadPdf(fetcher, pdfFilename({ kind: 'onboarding', clientName: client?.full_name, date: onboarding.created_at }))
+    } catch (e: unknown) {
+      setPdfError(e instanceof Error ? e.message : 'Failed to download PDF.')
     } finally {
       setPdfBusy(null)
     }
@@ -167,6 +177,9 @@ export default function OnboardingFileTab({ onboarding, client }: Props) {
       <div className="flex justify-end flex-wrap gap-2">
         <Button size="sm" variant="outline" loading={pdfBusy === 'view'} onClick={viewPdf}>
           View full PDF
+        </Button>
+        <Button size="sm" variant="ghost" loading={pdfBusy === 'download'} onClick={downloadPdfFile}>
+          Download
         </Button>
         <div className="relative">
           <Button size="sm" loading={pdfBusy === 'share'} onClick={sharePdf}>

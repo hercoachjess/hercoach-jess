@@ -2,7 +2,7 @@ import OnboardingForm from './OnboardingForm'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
-  title: 'Client Onboarding, HerCoach Jess',
+  title: 'Client Onboarding, hercoach.jess',
   description: 'Complete your onboarding with Jess, Registered Dietitian.',
 }
 

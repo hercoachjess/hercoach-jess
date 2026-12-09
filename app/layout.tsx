@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Cormorant_Garamond, Jost, Montserrat } from 'next/font/google'
+import { Cormorant_Garamond, Jost, Montserrat, Oswald } from 'next/font/google'
 import './globals.css'
 
 const cormorant = Cormorant_Garamond({
@@ -7,6 +7,14 @@ const cormorant = Cormorant_Garamond({
   subsets: ['latin'],
   weight: ['300', '400', '500', '600'],
   style: ['normal', 'italic'],
+  display: 'swap',
+})
+
+// Oswald — condensed bold sans powering the new "hercoach.jess" wordmark.
+const oswald = Oswald({
+  variable: '--font-oswald',
+  subsets: ['latin'],
+  weight: ['500', '600', '700'],
   display: 'swap',
 })
 
@@ -27,7 +35,7 @@ const montserrat = Montserrat({
 })
 
 export const metadata: Metadata = {
-  title: 'HerCoach Jess',
+  title: 'hercoach.jess',
   description: 'Private coaching platform, nutrition & fitness by Jess, RD',
 }
 
@@ -43,7 +51,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${cormorant.variable} ${jost.variable} ${montserrat.variable}`}>
+    <html lang="en" className={`${cormorant.variable} ${jost.variable} ${montserrat.variable} ${oswald.variable}`}>
       <body>{children}</body>
     </html>
   )

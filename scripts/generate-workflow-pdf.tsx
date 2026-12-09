@@ -8,11 +8,14 @@
  * Outputs to: C:/Users/jessw/Downloads/hercoach-jess-workflow-guide.pdf
  */
 import {
-  Document, Page, Text, View, StyleSheet, renderToFile,
+  Document, Page, Text, View, StyleSheet, renderToFile, Font,
 } from '@react-pdf/renderer'
 import { createElement } from 'react'
+import { OSWALD_BOLD_DATAURI } from '../lib/pdf/oswald-font'
 import { existsSync, mkdirSync } from 'fs'
 import { dirname } from 'path'
+
+Font.register({ family: 'Oswald', src: OSWALD_BOLD_DATAURI, fontWeight: 700 })
 
 // ───────── Fonts ─────────
 // Using built-in PDF fonts (Helvetica, Times-Italic) so PDFs always generate
@@ -55,9 +58,7 @@ const s = StyleSheet.create({
     backgroundColor: C.BLACK, paddingHorizontal: 50, paddingTop: 26,
   },
   logoRow: { flexDirection: 'row', alignItems: 'baseline' },
-  logoMain: { fontFamily: 'Times-Italic', fontSize: 26, color: C.WARM_WHITE },
-  logoDot:  { fontSize: 22, color: C.LIGHT_GREY, marginHorizontal: 4 },
-  logoJess: { fontFamily: 'Times-Italic', fontSize: 28, color: C.WARM_WHITE },
+  wordmark: { fontFamily: 'Oswald', fontWeight: 700, fontSize: 30, color: C.WARM_WHITE, letterSpacing: 0.5 },
   tagline:  { fontSize: 7, color: '#888888', marginTop: 6, letterSpacing: 2.5 },
   taglineRule: { borderBottomWidth: 0.4, borderBottomColor: C.ACCENT, width: 220, marginTop: 3 },
   badge: {
@@ -89,7 +90,7 @@ const s = StyleSheet.create({
   },
   titleL: { flexDirection: 'column' },
   eyebrow: { fontSize: 7, color: C.MID_GREY, letterSpacing: 1.5, marginBottom: 2, textTransform: 'uppercase' },
-  title:   { fontFamily: 'Times-Italic', fontSize: 22, color: C.BLACK },
+  title:   { fontFamily: 'Helvetica-Bold', fontSize: 22, color: C.BLACK },
   titleR:  { fontFamily: 'Helvetica-Oblique', fontSize: 8, color: C.MID_GREY, paddingBottom: 4 },
 
   // Legend strip
@@ -116,7 +117,7 @@ const s = StyleSheet.create({
     backgroundColor: C.BLACK, paddingVertical: 8, paddingHorizontal: 14,
     flexDirection: 'row', alignItems: 'baseline', gap: 8,
   },
-  stageNum: { fontFamily: 'Times-Italic', fontSize: 14, color: C.LIGHT_GREY },
+  stageNum: { fontFamily: 'Helvetica-Bold', fontSize: 14, color: C.LIGHT_GREY },
   stageTitle: { fontFamily: 'Helvetica-Bold', fontSize: 11, color: C.WARM_WHITE, letterSpacing: 0.3 },
   stageBody: { backgroundColor: C.LINEN, paddingVertical: 10, paddingHorizontal: 14 },
 
@@ -140,7 +141,7 @@ const s = StyleSheet.create({
 
   // Section heading inside body
   bodySection: {
-    fontFamily: 'Times-Italic', fontSize: 14, color: C.BLACK,
+    fontFamily: 'Helvetica-Bold', fontSize: 14, color: C.BLACK,
     marginTop: 16, marginBottom: 6,
   },
 
@@ -149,7 +150,7 @@ const s = StyleSheet.create({
     backgroundColor: C.LINEN, borderWidth: 0.5, borderColor: C.RULE_LIGHT,
     padding: 22, marginTop: 20, alignItems: 'center',
   },
-  closeLogo: { fontFamily: 'Times-Italic', fontSize: 22, color: C.BLACK, marginBottom: 4 },
+  closeLogo: { fontFamily: 'Helvetica-Bold', fontSize: 22, color: C.BLACK, marginBottom: 4 },
   closeTag:  { fontFamily: 'Helvetica-Oblique', fontSize: 9, color: C.MID_GREY, marginTop: 4 },
   closeCred: { fontSize: 8, color: C.MID_GREY, marginTop: 10, textAlign: 'center' },
   closeRule: { borderBottomWidth: 0.4, borderBottomColor: C.RULE_LIGHT, width: '60%', marginVertical: 8 },
@@ -170,9 +171,7 @@ function HeaderBar() {
   return (
     <View fixed style={s.headerBar}>
       <View style={s.logoRow}>
-        <Text style={s.logoMain}>hercoach</Text>
-        <Text style={s.logoDot}>·</Text>
-        <Text style={s.logoJess}>Jess</Text>
+        <Text style={s.wordmark}>hercoach.jess</Text>
       </View>
       <Text style={s.tagline}>L E S S   R E S T R I C T I O N .   M O R E   Y O U .</Text>
       <View style={s.taglineRule} />
@@ -190,7 +189,7 @@ function FooterBar() {
   return (
     <View fixed style={s.footerBar}>
       <Text style={s.footerL}>
-        hercoach Jess  ·  Coach Workflow Guide  ·  Personalised &amp; confidential — not for redistribution
+        hercoach.jess  ·  Coach Workflow Guide  ·  Personalised &amp; confidential — not for redistribution
       </Text>
       <Text style={s.footerR} render={({ pageNumber }) => `Page ${pageNumber}`} />
     </View>
@@ -446,7 +445,7 @@ function Doc() {
 
       // Closing panel
       createElement(View, { style: s.closeBox, wrap: false },
-        createElement(Text, { style: s.closeLogo }, 'hercoach · Jess'),
+        createElement(Text, { style: s.closeLogo }, 'hercoach.jess'),
         createElement(View, { style: s.closeRule }),
         createElement(Text, { style: s.closeTag }, 'Less restriction. More you.'),
         createElement(Text, { style: s.closeCred },
