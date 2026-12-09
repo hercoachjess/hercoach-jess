@@ -1,10 +1,9 @@
 /* eslint-disable jsx-a11y/alt-text, @typescript-eslint/no-explicit-any */
 import {
-  Document, Page, Text, View, StyleSheet, Font, Image,
+  Document, Page, Text, View, StyleSheet, Font,
 } from '@react-pdf/renderer'
 import { POPPINS_SEMIBOLD_DATAURI } from './poppins-font'
 import { OSWALD_BOLD_DATAURI } from './oswald-font'
-import { HJC_LOGO_DATAURI } from './hjc-logo'
 import type { Client, MealPlan, TrainingPlan, Meal, OnboardingSubmission } from '@/types'
 
 // Poppins (geometric sans) for section titles / chips; Oswald (condensed bold)
@@ -75,7 +74,6 @@ const s = StyleSheet.create({
   rdLine:  { fontSize: 6.8, color: '#aaaaaa', textAlign: 'center', marginBottom: 2 },
   rdPin:   { fontFamily: 'Helvetica-Oblique', fontSize: 6, color: '#666666', marginTop: 4, textAlign: 'center' },
   // HJC brand badge, top-right of the header (transparent, sits on the black).
-  hjcLogo: { position: 'absolute', right: 48, top: 30, width: 94, height: 94 },
 
   // Footer bar
   footerBar: {
@@ -201,18 +199,13 @@ const s = StyleSheet.create({
   mPrepBody:  { fontFamily: 'Helvetica-Oblique', fontSize: 9, color: C.TEXT_MID, lineHeight: 1.5 },
   mAltSection:{ paddingHorizontal: 14, paddingTop: 9, paddingBottom: 4, borderTopWidth: 0.6, borderTopColor: C.RULE_LIGHT, backgroundColor: '#fbfaf7' },
   mAltHeadLbl:{ fontFamily: 'Helvetica-Bold', fontSize: 7, color: C.MID_GREY, letterSpacing: 1, marginBottom: 6 },
-  mAltWrap:   { borderLeftWidth: 2, borderLeftColor: C.ACCENT_GOLD, paddingLeft: 8, marginBottom: 8 },
-  mAltHeadRow:{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 2 },
+  mAltWrap:   { borderLeftWidth: 2, borderLeftColor: C.ACCENT_GOLD, paddingLeft: 8, marginBottom: 10 },
+  mAltHeadRow:{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 3 },
   mAltLbl:    { fontFamily: 'Helvetica-Bold', fontSize: 8.5, color: C.ACCENT_GOLD, letterSpacing: 0.3 },
   mAltMeta:   { fontSize: 7.5, color: C.MID_GREY },
-  mAltItem:   { fontSize: 9.5, color: C.TEXT_MID, lineHeight: 1.45, marginBottom: 1 },
-  mAltPrep:   { fontFamily: 'Helvetica-Oblique', fontSize: 8.5, color: C.MID_GREY, lineHeight: 1.45, marginTop: 2 },
+  mAltItem:   { fontSize: 9.5, color: C.TEXT_MID, lineHeight: 1.5, marginBottom: 2.5 },
+  mAltPrep:   { fontFamily: 'Helvetica-Oblique', fontSize: 8.5, color: C.MID_GREY, lineHeight: 1.45, marginTop: 3 },
   mGroupLbl:  { fontFamily: 'Helvetica-Bold', fontSize: 8, color: C.MID_GREY, letterSpacing: 1.5, marginBottom: 6, marginTop: 4 },
-  // Side-by-side layout: meal items left, alternatives right (used when the
-  // meal is compact enough; otherwise they stack).
-  mContentRow:{ flexDirection: 'row', alignItems: 'stretch' },
-  mItemsCol:  { flex: 1.35, paddingBottom: 4 },
-  mAltCol:    { flex: 1, backgroundColor: '#fbfaf7', borderLeftWidth: 0.6, borderLeftColor: C.RULE_LIGHT, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 2 },
   cellYogaHead:{ fontFamily: 'Helvetica-Bold', fontSize: 9, color: C.BLACK },
   cellYogaBody:{ fontFamily: 'Helvetica-Oblique', fontSize: 8.5, color: C.TEXT_MID, lineHeight: 1.5 },
 
@@ -247,7 +240,6 @@ function HeaderBar() {
       <Text style={s.tagline}>L E S S   R E S T R I C T I O N .   M O R E   Y O U .</Text>
       <View style={s.taglineRule} />
 
-      <Image src={HJC_LOGO_DATAURI} style={s.hjcLogo} />
     </View>
   )
 }
@@ -456,14 +448,6 @@ function MealBlock({
     : []
   const m = mealHasMacros ? mealMacros({ ...meal, items }) : null
 
-  // Alternatives sit beside the meal (right column) to use the space and keep
-  // each card shorter for phone screenshots — but only while the meal is
-  // compact. Long meals / long alternatives stack instead so nothing gets
-  // squashed. (react-pdf can't measure rendered height, so this is a
-  // content-size heuristic that mirrors "side-by-side, stack if tight".)
-  const altItemsTotal = alts.reduce((n, a) => n + normalizeMealItems(a.items).length, 0)
-  const sideBySide = alts.length > 0 && items.length <= 5 && alts.length <= 2 && altItemsTotal <= 8
-
   const itemRows = items.map((item, i) => {
     const meta = showMacros && itemHasMacros(item)
       ? `${Math.round(itemMacros(item).kcal)} kcal`
@@ -520,19 +504,12 @@ function MealBlock({
         </View>
       )}
 
-      {/* Meal items — full width, beside the alternatives, or above them. */}
-      {alts.length === 0 ? (
-        <View style={{ paddingBottom: 4 }}>{itemRows}</View>
-      ) : sideBySide ? (
-        <View style={s.mContentRow}>
-          <View style={s.mItemsCol}>{itemRows}</View>
-          <View style={s.mAltCol}>{altsContent}</View>
-        </View>
-      ) : (
-        <>
-          <View style={{ paddingBottom: 4 }}>{itemRows}</View>
-          <View style={s.mAltSection}>{altsContent}</View>
-        </>
+      {/* Meal items, then alternatives stacked full-width underneath. Always
+          stacked (never a narrow side-by-side column) so wrapped food names
+          can never collide — the full page width gives every line room. */}
+      <View style={{ paddingBottom: 4 }}>{itemRows}</View>
+      {alts.length > 0 && (
+        <View style={s.mAltSection}>{altsContent}</View>
       )}
 
       {/* Cooking method last, full width, so it's easy to screenshot on its own. */}

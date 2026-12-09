@@ -80,16 +80,18 @@ const mealPlan: MealPlan = {
         { food: 'Mixed salad + olive oil', quantity: 1, unit: 'item', kcal: 120, protein_g: 2, fat_g: 11, carbs_g: 4 },
       ],
       alternatives: [
-        { label: 'Veggie swap', items: [
-          { food: 'Tofu, firm', quantity: 150, unit: 'g', kcal: 180, protein_g: 20, fat_g: 10, carbs_g: 3 },
-          { food: 'Cooked basmati rice', quantity: 180, unit: 'g', kcal: 235, protein_g: 5, fat_g: 1, carbs_g: 52 },
-          { food: 'Mixed salad + olive oil', quantity: 1, unit: 'item', kcal: 120, protein_g: 2, fat_g: 11, carbs_g: 4 },
-        ] },
-        { label: 'Higher-carb training day', items: [
-          { food: 'Chicken breast', quantity: 150, unit: 'g', kcal: 245, protein_g: 46, fat_g: 5, carbs_g: 0 },
-          { food: 'Cooked basmati rice', quantity: 250, unit: 'g', kcal: 325, protein_g: 7, fat_g: 1, carbs_g: 72 },
-          { food: 'Sweetcorn', quantity: 80, unit: 'g', kcal: 65, protein_g: 2, fat_g: 1, carbs_g: 13 },
-        ] },
+        { label: 'Turkey mince stir-fry', items: [
+          { food: 'Turkey mince, 5% fat, cooked', quantity: 130, unit: 'g', kcal: 160, protein_g: 30, fat_g: 4, carbs_g: 0 },
+          { food: 'Egg noodles, cooked', brand: "Sharwood's Medium Egg Noodles", quantity: 180, unit: 'g', kcal: 230, protein_g: 8, fat_g: 2, carbs_g: 44 },
+          { food: 'Mixed stir-fry vegetables', quantity: 150, unit: 'g', kcal: 60, protein_g: 3, fat_g: 1, carbs_g: 9 },
+          { food: 'Hoisin sauce', quantity: 15, unit: 'g', kcal: 35, protein_g: 0, fat_g: 0, carbs_g: 8 },
+        ], prep_notes: 'Brown turkey mince in a wok. Add mixed veg and stir-fry 3–4 mins. Cook noodles per packet, toss into the wok with hoisin.' },
+        { label: 'Meal-prep-friendly tinned tuna bowl', items: [
+          { food: 'Tinned tuna in spring water, drained', brand: 'John West No-Drain Tuna Steaks', quantity: 120, unit: 'g', kcal: 110, protein_g: 26, fat_g: 1, carbs_g: 0 },
+          { food: 'Sweet potato, roasted', quantity: 160, unit: 'g', kcal: 140, protein_g: 2, fat_g: 0, carbs_g: 32 },
+          { food: 'Green beans, steamed', quantity: 100, unit: 'g', kcal: 35, protein_g: 2, fat_g: 0, carbs_g: 5 },
+          { food: 'Lemon juice', quantity: 15, unit: 'ml', kcal: 3, protein_g: 0, fat_g: 0, carbs_g: 1 },
+        ], prep_notes: 'Drain tinned tuna and flake into a bowl. Roast sweet potato chunks until soft (25 mins). Steam green beans. Squeeze lemon juice over the tuna before serving.' },
       ],
     },
     {

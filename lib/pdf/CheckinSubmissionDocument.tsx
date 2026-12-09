@@ -1,9 +1,8 @@
 import {
-  Document, Page, Text, View, StyleSheet, Font, Image,
+  Document, Page, Text, View, StyleSheet, Font,
 } from '@react-pdf/renderer'
 import { POPPINS_SEMIBOLD_DATAURI } from './poppins-font'
 import { OSWALD_BOLD_DATAURI } from './oswald-font'
-import { HJC_LOGO_DATAURI } from './hjc-logo'
 import type { Client, CheckinSubmission, CheckinPayload, BodyMeasurements } from '@/types'
 
 Font.register({ family: 'Poppins', src: POPPINS_SEMIBOLD_DATAURI, fontWeight: 600 })
@@ -21,7 +20,6 @@ const s = StyleSheet.create({
   wordmark: { fontFamily: 'Oswald', fontWeight: 700, fontSize: 30, color: C.WARM_WHITE, letterSpacing: 0.5 },
   tagline: { fontFamily: 'Oswald', fontWeight: 700, fontSize: 7, color: '#8a8a8a', marginTop: 6, letterSpacing: 2.5 },
   taglineRule: { borderBottomWidth: 0.4, borderBottomColor: C.ACCENT, width: 220, marginTop: 4 },
-  hjcLogo: { position: 'absolute', right: 48, top: 30, width: 94, height: 94 },
   footerBar: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 36, backgroundColor: C.OFF_BLACK, paddingHorizontal: 50, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   footerL: { fontFamily: 'Oswald', fontWeight: 700, fontSize: 6.5, color: C.MID_GREY, letterSpacing: 1 },
   footerR: { fontFamily: 'Helvetica-Bold', fontSize: 7, color: C.LIGHT_GREY },
@@ -43,7 +41,6 @@ function HeaderBar() {
       <Text style={s.wordmark}>hercoach.jess</Text>
       <Text style={s.tagline}>L E S S   R E S T R I C T I O N .   M O R E   Y O U .</Text>
       <View style={s.taglineRule} />
-      <Image src={HJC_LOGO_DATAURI} style={s.hjcLogo} />
     </View>
   )
 }

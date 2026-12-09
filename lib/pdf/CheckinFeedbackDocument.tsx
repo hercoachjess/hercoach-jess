@@ -1,9 +1,8 @@
 import {
-  Document, Page, Text, View, StyleSheet, Font, Image,
+  Document, Page, Text, View, StyleSheet, Font,
 } from '@react-pdf/renderer'
 import { POPPINS_SEMIBOLD_DATAURI } from './poppins-font'
 import { OSWALD_BOLD_DATAURI } from './oswald-font'
-import { HJC_LOGO_DATAURI } from './hjc-logo'
 import type { Client, CheckinSubmission } from '@/types'
 
 // Poppins for display type — embedded as a base64 data URI so generation
@@ -33,7 +32,6 @@ const s = StyleSheet.create({
   rdTitle: { fontFamily: 'Helvetica-Bold', fontSize: 6.5, color: C.LIGHT_GREY, marginBottom: 6, letterSpacing: 1 },
   rdLine: { fontSize: 6.8, color: '#aaaaaa', textAlign: 'center', marginBottom: 2 },
   rdPin: { fontFamily: 'Helvetica-Oblique', fontSize: 6, color: '#666666', marginTop: 4, textAlign: 'center' },
-  hjcLogo: { position: 'absolute', right: 48, top: 30, width: 94, height: 94 },
   footerBar: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 36, backgroundColor: C.OFF_BLACK, paddingHorizontal: 50, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   footerL: { fontSize: 6, color: C.MID_GREY },
   footerR: { fontFamily: 'Helvetica-Bold', fontSize: 7, color: C.LIGHT_GREY },
@@ -66,7 +64,6 @@ function HeaderBar() {
       </View>
       <Text style={s.tagline}>L E S S   R E S T R I C T I O N .   M O R E   Y O U .</Text>
       <View style={s.taglineRule} />
-      <Image src={HJC_LOGO_DATAURI} style={s.hjcLogo} />
     </View>
   )
 }
