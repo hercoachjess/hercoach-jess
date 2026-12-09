@@ -337,7 +337,7 @@ export default function OnboardingForm() {
         {/* ─── HERO ─── */}
         <div className="pt-20 pb-[60px] text-center border-b border-[rgba(255,255,255,0.24)] mb-[52px]">
           <span className="text-[9px] tracking-[7px] uppercase text-[#7a7670] font-light block mb-2">Welcome to</span>
-          <span className="font-serif italic text-[44px] font-light text-[#f0ece4] tracking-[-1px] block leading-none">hercoach Jess</span>
+          <span className="wordmark text-[44px] text-[#f0ece4] block leading-none">hercoach.jess</span>
           <div className="w-full h-px my-[10px] mb-[9px]" style={{ background: 'linear-gradient(90deg,transparent,rgba(255,255,255,0.1),transparent)' }} />
           <span className="text-[9px] tracking-[5px] uppercase text-[#7a7670] font-light block mb-8">Less restriction. More you.</span>
 
@@ -939,7 +939,7 @@ function Nav({
 function Footer() {
   return (
     <div className="text-center pt-10 text-[9px] tracking-[4px] uppercase text-[#7a7670] border-t border-[rgba(255,255,255,0.24)] mt-[60px] font-light">
-      hercoach jess &nbsp;·&nbsp; registered dietitian &nbsp;·&nbsp; hcpc registered &nbsp;·&nbsp; england &amp; wales
+      hercoach.jess &nbsp;·&nbsp; registered dietitian &nbsp;·&nbsp; hcpc registered &nbsp;·&nbsp; england &amp; wales
     </div>
   )
 }

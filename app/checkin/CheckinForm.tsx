@@ -323,7 +323,7 @@ export default function CheckinForm() {
           <>
             {/* HERO */}
             <div className="pt-[72px] pb-[52px] text-center border-b border-[rgba(255,255,255,0.24)] mb-11">
-              <span className="font-serif italic text-[38px] font-light text-[#f0ece4] tracking-[-1px] block leading-none">hercoach Jess</span>
+              <span className="wordmark text-[38px] text-[#f0ece4] block leading-none">hercoach.jess</span>
               <div className="w-full h-px my-[9px] mb-2" style={{ background: 'linear-gradient(90deg,transparent,rgba(255,255,255,0.1),transparent)' }} />
               <span className="text-[9px] tracking-[5px] uppercase text-[#7a7670] font-light block mb-[30px]">Less restriction. More you.</span>
               <div className="inline-block border border-[rgba(255,255,255,0.24)] rounded-[2px] px-4 py-[5px] text-[9px] tracking-[4px] uppercase text-[#a8a49c] mb-[22px]">
@@ -559,7 +559,7 @@ export default function CheckinForm() {
         )}
 
         <div className="text-center pt-10 text-[9px] tracking-[4px] uppercase text-[#7a7670] border-t border-[rgba(255,255,255,0.24)] mt-[60px] font-light">
-          hercoach jess &nbsp;·&nbsp; less restriction. more you.
+          hercoach.jess &nbsp;·&nbsp; less restriction. more you.
         </div>
       </div>
     </div>

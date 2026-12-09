@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { GUIDES } from '@/lib/guides'
 
 /*
- * hercoach · Jess — public one-page marketing / booking site.
+ * hercoach.jess — public one-page marketing / booking site.
  *
  * Editorial, fashion-forward, lots of whitespace. Brand spec:
  *   Bone #F6F1EA · Ink #211C1A · Rosewood #B67F70 · Blush #E7D3CB
@@ -69,7 +69,7 @@ const COACHING = {
 } as const
 
 export const metadata: Metadata = {
-  title: 'hercoach · Jess — Registered Dietitian & Online Coach for Women',
+  title: 'hercoach.jess — Registered Dietitian & Online Coach for Women',
   description:
     'Evidence-based nutrition & training for women, coached online by Jess — an MSc-qualified, HCPC-registered dietitian. Less restriction, more you. Book a free discovery call.',
 }
@@ -113,11 +113,10 @@ function Wordmark({ onDark = false, className = '' }: { onDark?: boolean; classN
   const text = onDark ? C.bone : C.ink
   return (
     <span
-      className={`font-serif ${className}`}
-      style={{ fontFamily: 'var(--font-cormorant), serif', color: text, letterSpacing: '0.01em' }}
+      className={`wordmark ${className}`}
+      style={{ fontFamily: 'var(--font-oswald), "Arial Narrow", sans-serif', fontWeight: 700, color: text, letterSpacing: '0.005em' }}
     >
-      hercoach{' '}
-      <span style={{ color: C.amber }}>·</span> Jess
+      hercoach.jess
     </span>
   )
 }
@@ -160,7 +159,7 @@ function Nav() {
       style={{ backgroundColor: 'rgba(246,241,234,0.82)', borderBottom: `1px solid ${C.line}` }}
     >
       <div className="max-w-[1180px] mx-auto px-6 sm:px-10 h-16 flex items-center justify-between">
-        <Link href="/" aria-label="hercoach · Jess home">
+        <Link href="/" aria-label="hercoach.jess home">
           <Wordmark className="text-[22px]" />
         </Link>
         <nav className="hidden md:flex items-center gap-9">
@@ -653,8 +652,8 @@ function Footer() {
       <div className="max-w-[1180px] mx-auto px-6 sm:px-10 py-16">
         <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-10">
           <div>
-            <div className="relative w-[230px] h-[64px]">
-              <Image src="/logo-cream.png" alt="hercoach · Jess" fill sizes="230px" className="object-contain object-left" />
+            <div className="w-[230px] h-[64px] flex items-center">
+              <span className="wordmark text-[46px] leading-none" style={{ color: '#f0ece4' }}>hercoach.jess</span>
             </div>
             <p
               className="mt-4 text-[11px] uppercase"
@@ -680,7 +679,7 @@ function Footer() {
           style={{ borderTop: '1px solid rgba(246,241,234,0.12)' }}
         >
           <span className="text-[11px] font-light" style={{ color: 'rgba(246,241,234,0.4)' }}>
-            © {new Date().getFullYear()} hercoach · Jess · MSc, HCPC-registered dietitian
+            © {new Date().getFullYear()} hercoach.jess · MSc, HCPC-registered dietitian
           </span>
           <span
             className="text-[11px] italic font-serif"

@@ -3,7 +3,7 @@ import { Suspense } from 'react'
 import GuideEnquiryForm from './GuideEnquiryForm'
 
 export const metadata: Metadata = {
-  title: 'Guides, HerCoach Jess',
+  title: 'Guides, hercoach.jess',
   description: 'Grab one of Jess’s guides — tell her which one and she’ll send it over.',
 }
 

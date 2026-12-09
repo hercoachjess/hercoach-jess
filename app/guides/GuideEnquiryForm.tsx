@@ -77,7 +77,7 @@ export default function GuideEnquiryForm() {
       <div className="relative z-10 max-w-[560px] mx-auto px-7 pb-24">
         <div className="pt-20 pb-[50px] text-center border-b border-[rgba(255,255,255,0.24)] mb-[44px]">
           <span className="text-[9px] tracking-[7px] uppercase text-[#7a7670] font-light block mb-2">Guides &amp; extras</span>
-          <span className="font-serif italic text-[40px] font-light text-[#f0ece4] tracking-[-1px] block leading-none">hercoach Jess</span>
+          <span className="wordmark text-[40px] text-[#f0ece4] block leading-none">hercoach.jess</span>
           <div className="w-full h-px my-[10px] mb-[9px]" style={{ background: 'linear-gradient(90deg,transparent,rgba(255,255,255,0.1),transparent)' }} />
           <span className="text-[9px] tracking-[5px] uppercase text-[#7a7670] font-light block mb-8">Less restriction. More you.</span>
           <h1 className="font-serif font-light text-[clamp(26px,5vw,36px)] text-[#f0ece4] tracking-[-0.5px] mb-4 leading-[1.2]">
@@ -143,7 +143,7 @@ export default function GuideEnquiryForm() {
         </div>
 
         <div className="text-center pt-10 text-[9px] tracking-[4px] uppercase text-[#7a7670] border-t border-[rgba(255,255,255,0.24)] mt-[50px] font-light">
-          hercoach jess &nbsp;·&nbsp; registered dietitian &nbsp;·&nbsp; hcpc registered
+          hercoach.jess &nbsp;·&nbsp; registered dietitian &nbsp;·&nbsp; hcpc registered
         </div>
       </div>
     </div>

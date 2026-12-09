@@ -8,6 +8,7 @@ import Badge from '@/components/ui/Badge'
 import Modal from '@/components/ui/Modal'
 import PdfExportModal from '@/components/dashboard/PdfExportModal'
 import { buildDefaultCustomisation, type PdfCustomisation } from '@/lib/pdf/plan-content'
+import { previewPdf, downloadPdf, previewStoredPdf, downloadStoredPdf, pdfFilename } from '@/lib/pdf-client'
 import { formatDate, nextVersionNumber } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
 import type { Client, MealPlan, TrainingPlan, PlanHistory } from '@/types'
@@ -45,42 +46,27 @@ export default function PlanHistoryTab({
   async function runFullExport(customisation: PdfCustomisation, preview: boolean) {
     if (preview) setPreviewing(true); else setExporting(true)
     setError('')
+    const mealForPdf = currentMealPlan
+      ? { ...currentMealPlan, targets: customisation.macroOverride ?? currentMealPlan.targets }
+      : null
+    const fetcher = () => fetch('/api/pdf/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clientId,
+        mealPlan: mealForPdf,
+        trainingPlan: currentTrainingPlan,
+        version: 'current',
+        includeNumbers: false,
+        scope: 'full',
+        mode: 'inline',
+        customisation,
+      }),
+    })
+    const filename = pdfFilename({ kind: 'plan', clientName: client?.full_name, version: 'current', variant: 'full' })
     try {
-      const mealForPdf = currentMealPlan
-        ? { ...currentMealPlan, targets: customisation.macroOverride ?? currentMealPlan.targets }
-        : null
-      const res = await fetch('/api/pdf/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          clientId,
-          mealPlan: mealForPdf,
-          trainingPlan: currentTrainingPlan,
-          version: 'current',
-          includeNumbers: false,
-          scope: 'full',
-          mode: 'inline',
-          customisation,
-        }),
-      })
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({ error: 'Export failed.' }))
-        throw new Error(data.error || 'Export failed.')
-      }
-      const blob = await res.blob()
-      const url = URL.createObjectURL(blob)
-      if (preview) {
-        window.open(url, '_blank', 'noopener,noreferrer')
-        setTimeout(() => URL.revokeObjectURL(url), 60000)
-      } else {
-        const name = (client?.full_name || 'client').replace(/[^a-z0-9]+/gi, '-').toLowerCase()
-        const a = document.createElement('a')
-        a.href = url
-        a.download = `${name}-full-plan.pdf`
-        document.body.appendChild(a); a.click(); document.body.removeChild(a)
-        URL.revokeObjectURL(url)
-        setExportModalOpen(false)
-      }
+      if (preview) await previewPdf(fetcher, filename)
+      else { await downloadPdf(fetcher, filename); setExportModalOpen(false) }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Export failed.')
     } finally {
@@ -227,12 +213,8 @@ export default function PlanHistoryTab({
                 <div className="flex gap-2">
                   {entry.pdf_url && (
                     <>
-                      <a href={entry.pdf_url} target="_blank" rel="noopener noreferrer">
-                        <Button size="sm" variant="outline">View PDF</Button>
-                      </a>
-                      <a href={entry.pdf_url} download>
-                        <Button size="sm" variant="ghost">Download</Button>
-                      </a>
+                      <Button size="sm" variant="outline" onClick={() => previewStoredPdf(entry.pdf_url!)}>View PDF</Button>
+                      <DownloadStoredButton url={entry.pdf_url} filename={pdfFilename({ kind: 'plan', clientName: client?.full_name, version: entry.version, variant: noNumbers ? 'no-numbers' : 'with-numbers', date: entry.created_at })} />
                       <CopyPdfLinkButton url={entry.pdf_url} />
                       <SendToClientButton url={entry.pdf_url} client={client} version={entry.version} />
                     </>
@@ -375,6 +357,25 @@ export default function PlanHistoryTab({
         error={error}
       />
     </div>
+  )
+}
+
+// Download a stored (cross-origin) PDF by fetching the bytes — the `download`
+// attribute is ignored cross-origin, so a plain <a download> would just open it.
+function DownloadStoredButton({ url, filename }: { url: string; filename: string }) {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  async function handle() {
+    setBusy(true); setErr('')
+    try { await downloadStoredPdf(url, filename) }
+    catch (e: unknown) { setErr(e instanceof Error ? e.message : 'Download failed.') }
+    finally { setBusy(false) }
+  }
+  return (
+    <>
+      <Button size="sm" variant="ghost" loading={busy} onClick={handle}>Download</Button>
+      {err && <span className="text-xs text-[#b06060] self-center">{err}</span>}
+    </>
   )
 }
 

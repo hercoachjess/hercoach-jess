@@ -140,12 +140,26 @@ input[type="range"]::-webkit-slider-thumb {
   cursor: pointer;
 }
 
-/* Logo serif style */
+/* Logo serif style — kept for page titles (client names, greetings). */
 .logo-text {
   font-family: var(--font-cormorant), serif;
   font-style: italic;
   font-weight: 500;
   letter-spacing: 0.01em;
+}
+
+/* Brand wordmark — "hercoach.jess" in condensed bold sans (Oswald). */
+.wordmark {
+  font-family: var(--font-oswald), "Arial Narrow", system-ui, sans-serif;
+  font-weight: 700;
+  font-style: normal;
+  letter-spacing: 0.005em;
+}
+.wordmark-tagline {
+  font-family: var(--font-oswald), "Arial Narrow", system-ui, sans-serif;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
 }
 
 /* Fade-in animation. Opacity only, no transform, transform on the tab

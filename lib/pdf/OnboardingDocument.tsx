@@ -1,8 +1,13 @@
 /* eslint-disable jsx-a11y/alt-text */
 import {
-  Document, Page, Text, View, StyleSheet,
+  Document, Page, Text, View, StyleSheet, Font,
 } from '@react-pdf/renderer'
 import type { OnboardingSubmission } from '@/types'
+import { POPPINS_SEMIBOLD_DATAURI } from './poppins-font'
+import { OSWALD_BOLD_DATAURI } from './oswald-font'
+
+Font.register({ family: 'Poppins', src: POPPINS_SEMIBOLD_DATAURI, fontWeight: 600 })
+Font.register({ family: 'Oswald', src: OSWALD_BOLD_DATAURI, fontWeight: 700 })
 
 const C = {
   BLACK: '#080808',
@@ -34,9 +39,8 @@ const s = StyleSheet.create({
     paddingHorizontal: 50, paddingTop: 26,
   },
   logoRow: { flexDirection: 'row', alignItems: 'baseline' },
-  logoMain: { fontFamily: 'Times-Italic', fontSize: 24, color: C.WARM_WHITE },
-  logoJess: { fontFamily: 'Times-Italic', fontSize: 26, color: C.WARM_WHITE, marginLeft: 6 },
-  tagline: { fontSize: 7, color: '#888888', marginTop: 8, letterSpacing: 2 },
+  wordmark: { fontFamily: 'Oswald', fontWeight: 700, fontSize: 27, color: C.WARM_WHITE, letterSpacing: 0.5 },
+  tagline: { fontFamily: 'Oswald', fontWeight: 700, fontSize: 7, color: '#8a8a8a', marginTop: 8, letterSpacing: 2 },
   taglineRule: { borderBottomWidth: 0.4, borderBottomColor: C.MID_GREY, width: 200, marginTop: 4 },
   rdBadge: {
     position: 'absolute', right: 50, top: 26,
@@ -63,13 +67,13 @@ const s = StyleSheet.create({
     marginBottom: 14,
   },
   eyebrow: { fontSize: 7, color: C.MID_GREY, letterSpacing: 1.4, marginBottom: 4 },
-  docTitle: { fontFamily: 'Times-Italic', fontSize: 22, color: C.BLACK, marginBottom: 2 },
+  docTitle: { fontFamily: 'Poppins', fontWeight: 600, fontSize: 22, color: C.BLACK, marginBottom: 2 },
   docMeta: { fontSize: 8, color: C.MID_GREY, marginTop: 4 },
 
   // ── Sections ───────────────────────────────────────────
   section: { marginBottom: 14 },
   sectionTitle: {
-    fontFamily: 'Times-Italic', fontSize: 14, color: C.BLACK, marginBottom: 6,
+    fontFamily: 'Poppins', fontWeight: 600, fontSize: 14, color: C.BLACK, marginBottom: 6,
   },
   sectionRule: { borderBottomWidth: 0.4, borderBottomColor: C.RULE_LIGHT, marginBottom: 8 },
 
@@ -95,7 +99,7 @@ const s = StyleSheet.create({
 
   signatureRow: { marginTop: 12, paddingTop: 10, borderTopWidth: 0.4, borderTopColor: C.RULE_LIGHT, flexDirection: 'row' },
   signatureLabel: { fontSize: 7, color: C.MID_GREY, letterSpacing: 1, marginBottom: 4 },
-  signatureName: { fontFamily: 'Times-Italic', fontSize: 16, color: C.BLACK },
+  signatureName: { fontFamily: 'Poppins', fontWeight: 600, fontSize: 16, color: C.BLACK },
   signatureMeta: { fontSize: 8, color: C.TEXT_MID, marginTop: 2 },
   signatureBlock: { flex: 1 },
 })
@@ -176,13 +180,12 @@ export default function OnboardingDocument({ onboarding, clientName }: Props) {
   const a = p.acknowledgements ?? ({} as typeof p.acknowledgements)
 
   return (
-    <Document title={`Onboarding, ${clientName}`} author="HerCoach Jess">
+    <Document title={`Onboarding, ${clientName}`} author="hercoach.jess">
       <Page size="A4" style={s.page}>
         {/* Header */}
         <View style={s.headerBar} fixed>
           <View style={s.logoRow}>
-            <Text style={s.logoMain}>HerCoach</Text>
-            <Text style={s.logoJess}>Jess</Text>
+            <Text style={s.wordmark}>hercoach.jess</Text>
           </View>
           <Text style={s.tagline}>R E G I S T E R E D    D I E T I T I A N</Text>
           <View style={s.taglineRule} />
@@ -194,7 +197,7 @@ export default function OnboardingDocument({ onboarding, clientName }: Props) {
 
         {/* Footer */}
         <View style={s.footerBar} fixed>
-          <Text style={s.footerL}>HerCoach Jess · jesswetherellxo@gmail.com</Text>
+          <Text style={s.footerL}>hercoach.jess · jesswetherellxo@gmail.com</Text>
           <Text
             style={s.footerR}
             render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`}

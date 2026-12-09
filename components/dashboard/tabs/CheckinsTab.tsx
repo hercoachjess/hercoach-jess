@@ -8,6 +8,7 @@ import Badge from '@/components/ui/Badge'
 import Modal from '@/components/ui/Modal'
 import { formatDate, formatDateTime } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
+import { previewPdf, downloadPdf, pdfFilename } from '@/lib/pdf-client'
 import type {
   CheckinSubmission,
   CheckinPayload,
@@ -100,9 +101,12 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
   // "Feedback to client" — the saveable, PDF-able feedback per check-in.
   const [feedbackDrafts, setFeedbackDrafts] = useState<Record<string, string>>({})
   const [feedbackAmend, setFeedbackAmend] = useState<Record<string, string>>({})
-  const [feedbackBusy, setFeedbackBusy] = useState<Record<string, 'generate' | 'amend' | 'save' | 'export' | null>>({})
+  const [feedbackBusy, setFeedbackBusy] = useState<Record<string, 'generate' | 'amend' | 'save' | 'export' | 'preview' | null>>({})
   const [feedbackError, setFeedbackError] = useState<Record<string, string>>({})
   const [feedbackSaved, setFeedbackSaved] = useState<Record<string, boolean>>({})
+  // Preview/download of the raw check-in submission document.
+  const [checkinDocBusy, setCheckinDocBusy] = useState<Record<string, 'preview' | 'download' | null>>({})
+  const [checkinDocError, setCheckinDocError] = useState<Record<string, string>>({})
   const oneWeekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
 
   // Mark a check-in as reviewed, clears the notification + (if not yet cached)
@@ -229,33 +233,44 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
     router.refresh()
   }
 
-  async function exportFeedbackPdf(checkin: CheckinSubmission) {
+  async function exportFeedbackPdf(checkin: CheckinSubmission, preview: boolean) {
     const body = feedbackValue(checkin).trim()
     if (!body) { setFeedbackError((e) => ({ ...e, [checkin.id]: 'There is no feedback to export yet.' })); return }
-    setFeedbackBusy((b) => ({ ...b, [checkin.id]: 'export' }))
+    setFeedbackBusy((b) => ({ ...b, [checkin.id]: preview ? 'preview' : 'export' }))
     setFeedbackError((e) => ({ ...e, [checkin.id]: '' }))
+    const fetcher = () => fetch('/api/pdf/checkin-feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clientId: checkin.client_id, checkinId: checkin.id, feedback: body }),
+    })
+    const filename = pdfFilename({ kind: 'checkin-feedback', clientName: client?.full_name, week: checkin.week_number, date: checkin.created_at })
     try {
-      const res = await fetch('/api/pdf/checkin-feedback', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clientId: checkin.client_id, checkinId: checkin.id, feedback: body }),
-      })
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({ error: 'Export failed.' }))
-        throw new Error(data.error || 'Export failed.')
-      }
-      const blob = await res.blob()
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      const safe = (client?.full_name ?? 'client').replace(/[^a-z0-9]+/gi, '-').toLowerCase()
-      a.href = url
-      a.download = `${safe}-checkin-feedback-week-${checkin.week_number ?? 'x'}.pdf`
-      document.body.appendChild(a); a.click(); document.body.removeChild(a)
-      URL.revokeObjectURL(url)
+      if (preview) await previewPdf(fetcher, filename)
+      else await downloadPdf(fetcher, filename)
     } catch (e: unknown) {
       setFeedbackError((er) => ({ ...er, [checkin.id]: e instanceof Error ? e.message : 'Export failed.' }))
     } finally {
       setFeedbackBusy((b) => ({ ...b, [checkin.id]: null }))
+    }
+  }
+
+  // Preview / download / share the raw check-in SUBMISSION as a branded PDF.
+  async function checkinDocAction(checkin: CheckinSubmission, action: 'preview' | 'download') {
+    setCheckinDocBusy((b) => ({ ...b, [checkin.id]: action }))
+    setCheckinDocError((e) => ({ ...e, [checkin.id]: '' }))
+    const fetcher = () => fetch('/api/pdf/checkin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clientId: checkin.client_id, checkinId: checkin.id }),
+    })
+    const filename = pdfFilename({ kind: 'checkin', clientName: client?.full_name, week: checkin.week_number, date: checkin.created_at })
+    try {
+      if (action === 'preview') await previewPdf(fetcher, filename)
+      else await downloadPdf(fetcher, filename)
+    } catch (e: unknown) {
+      setCheckinDocError((er) => ({ ...er, [checkin.id]: e instanceof Error ? e.message : 'Could not open the check-in document.' }))
+    } finally {
+      setCheckinDocBusy((b) => ({ ...b, [checkin.id]: null }))
     }
   }
 
@@ -528,6 +543,17 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
 
             {isOpen && (
               <div className="px-5 pb-5 flex flex-col gap-5 border-t border-[rgba(255,255,255,0.24)]">
+                {/* This check-in as a branded document — preview or download. */}
+                <div className="pt-4 flex items-center gap-2 flex-wrap">
+                  <span className="text-xs text-[#b8b4ac] tracking-widest uppercase mr-1">Check-in document</span>
+                  <Button size="sm" variant="outline" loading={checkinDocBusy[checkin.id] === 'preview'} onClick={() => checkinDocAction(checkin, 'preview')}>
+                    Preview
+                  </Button>
+                  <Button size="sm" variant="ghost" loading={checkinDocBusy[checkin.id] === 'download'} onClick={() => checkinDocAction(checkin, 'download')}>
+                    Download
+                  </Button>
+                  {checkinDocError[checkin.id] && <span className="text-xs text-[#b06060]">{checkinDocError[checkin.id]}</span>}
+                </div>
                 {/* Previous week's summary, top of card for quick context.
                     Only shown when a cached summary exists from last time. */}
                 {previousSummary && previousCheckin && (
@@ -815,8 +841,11 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
                         Amend with AI
                       </Button>
                       <div className="flex gap-2">
-                        <Button size="sm" variant="ghost" loading={feedbackBusy[checkin.id] === 'export'} onClick={() => exportFeedbackPdf(checkin)}>
-                          Export PDF
+                        <Button size="sm" variant="ghost" loading={feedbackBusy[checkin.id] === 'preview'} onClick={() => exportFeedbackPdf(checkin, true)}>
+                          Preview PDF
+                        </Button>
+                        <Button size="sm" variant="ghost" loading={feedbackBusy[checkin.id] === 'export'} onClick={() => exportFeedbackPdf(checkin, false)}>
+                          Download PDF
                         </Button>
                         <Button size="sm" loading={feedbackBusy[checkin.id] === 'save'} onClick={() => saveFeedback(checkin)}>
                           Save

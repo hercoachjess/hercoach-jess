@@ -3,14 +3,15 @@ import {
   Document, Page, Text, View, StyleSheet, Font, Image,
 } from '@react-pdf/renderer'
 import { POPPINS_SEMIBOLD_DATAURI } from './poppins-font'
+import { OSWALD_BOLD_DATAURI } from './oswald-font'
 import { HJC_LOGO_DATAURI } from './hjc-logo'
 import type { Client, MealPlan, TrainingPlan, Meal, OnboardingSubmission } from '@/types'
 
-// Poppins (geometric sans, Canva "Now"-style) for the display type — logo,
-// section titles, chip values. Embedded as a base64 data URI so generation
-// never depends on an external font fetch or filesystem access. Body copy
-// stays on the built-in Helvetica.
+// Poppins (geometric sans) for section titles / chips; Oswald (condensed bold)
+// for the "hercoach.jess" wordmark. Both embedded as base64 data URIs so
+// generation never depends on an external font fetch or filesystem access.
 Font.register({ family: 'Poppins', src: POPPINS_SEMIBOLD_DATAURI, fontWeight: 600 })
+Font.register({ family: 'Oswald', src: OSWALD_BOLD_DATAURI, fontWeight: 700 })
 import { normalizeMealItems } from '@/lib/meal'
 import { itemHasMacros, itemMacros, mealMacros, formatItemDisplay, formatMacrosShort } from '@/lib/meal-macros'
 import type { ReactNode } from 'react'
@@ -60,10 +61,8 @@ const s = StyleSheet.create({
     paddingHorizontal: 50, paddingTop: 26,
   },
   logoRow: { flexDirection: 'row', alignItems: 'baseline' },
-  logoMain: { fontFamily: 'Poppins', fontWeight: 600, fontSize: 26, color: C.WARM_WHITE },
-  logoDot:  { fontSize: 22, color: C.LIGHT_GREY, marginHorizontal: 4 },
-  logoJess: { fontFamily: 'Poppins', fontWeight: 600, fontSize: 28, color: C.WARM_WHITE },
-  tagline:  { fontSize: 7, color: '#666666', marginTop: 6, letterSpacing: 2.5 },
+  wordmark: { fontFamily: 'Oswald', fontWeight: 700, fontSize: 30, color: C.WARM_WHITE, letterSpacing: 0.5 },
+  tagline:  { fontFamily: 'Oswald', fontWeight: 700, fontSize: 7, color: '#8a8a8a', marginTop: 6, letterSpacing: 2.5 },
   taglineRule: { borderBottomWidth: 0.4, borderBottomColor: C.ACCENT, width: 220, marginTop: 3 },
   rdBadge: {
     position: 'absolute', right: 50, top: 24,
@@ -228,7 +227,7 @@ const s = StyleSheet.create({
     backgroundColor: C.LINEN, borderWidth: 0.5, borderColor: C.RULE_LIGHT,
     padding: 22, marginTop: 16, alignItems: 'center',
   },
-  closeLogo: { fontFamily: 'Poppins', fontWeight: 600, fontSize: 24, color: C.BLACK, marginBottom: 4 },
+  closeLogo: { fontFamily: 'Oswald', fontWeight: 700, fontSize: 26, color: C.BLACK, marginBottom: 4, letterSpacing: 0.5 },
   closeTag:  { fontFamily: 'Helvetica-Oblique', fontSize: 9, color: C.MID_GREY, marginTop: 4 },
   closeCred: { fontSize: 8, color: C.MID_GREY, marginTop: 10, textAlign: 'center' },
   closeRule: { borderBottomWidth: 0.4, borderBottomColor: C.RULE_LIGHT, width: '60%', marginVertical: 8 },
@@ -243,9 +242,7 @@ function HeaderBar() {
   return (
     <View fixed style={s.headerBar}>
       <View style={s.logoRow}>
-        <Text style={s.logoMain}>hercoach</Text>
-        <Text style={s.logoDot}>·</Text>
-        <Text style={s.logoJess}>Jess</Text>
+        <Text style={s.wordmark}>hercoach.jess</Text>
       </View>
       <Text style={s.tagline}>L E S S   R E S T R I C T I O N .   M O R E   Y O U .</Text>
       <View style={s.taglineRule} />
@@ -259,7 +256,7 @@ function FooterBar() {
   return (
     <View fixed style={s.footerBar}>
       <Text style={s.footerL}>
-        hercoach Jess  ·  Registered Dietitian  ·  HCPC Registered  ·  England &amp; Wales  ·  Personalised &amp; confidential, not for redistribution
+        hercoach.jess  ·  Registered Dietitian  ·  HCPC Registered  ·  England &amp; Wales  ·  Personalised &amp; confidential, not for redistribution
       </Text>
       <Text style={s.footerR} render={({ pageNumber }) => `Page ${pageNumber}`} />
     </View>
@@ -746,7 +743,7 @@ export default function ClientPlanDocument({
   ].filter(Boolean).join('   ·   ')
 
   return (
-    <Document title={`${client.full_name}, Plan ${version}`} author="hercoach Jess, Registered Dietitian (HCPC)">
+    <Document title={`${client.full_name}, Plan ${version}`} author="hercoach.jess, Registered Dietitian (HCPC)">
       <Page size="A4" style={s.page}>
         <HeaderBar />
         <FooterBar />
@@ -1163,7 +1160,7 @@ export default function ClientPlanDocument({
         {/* ──── CLOSING PANEL ──── always last, after the ordered sections. */}
         {cx.includeClosing && (
           <View style={s.closeBox} wrap={false}>
-            <Text style={s.closeLogo}>hercoach · Jess</Text>
+            <Text style={s.closeLogo}>hercoach.jess</Text>
             <View style={s.closeRule} />
             <Text style={s.closeTag}>Less restriction. More you.</Text>
             <Text style={s.closeCred}>

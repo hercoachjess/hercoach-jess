@@ -2,6 +2,7 @@ import {
   Document, Page, Text, View, StyleSheet, Font, Image,
 } from '@react-pdf/renderer'
 import { POPPINS_SEMIBOLD_DATAURI } from './poppins-font'
+import { OSWALD_BOLD_DATAURI } from './oswald-font'
 import { HJC_LOGO_DATAURI } from './hjc-logo'
 import type { Client, CheckinSubmission } from '@/types'
 
@@ -9,6 +10,7 @@ import type { Client, CheckinSubmission } from '@/types'
 // never depends on an external font fetch. (Idempotent with the plan doc's
 // registration; registering the same family twice is harmless.)
 Font.register({ family: 'Poppins', src: POPPINS_SEMIBOLD_DATAURI, fontWeight: 600 })
+Font.register({ family: 'Oswald', src: OSWALD_BOLD_DATAURI, fontWeight: 700 })
 
 const C = {
   BLACK: '#080808', OFF_BLACK: '#141414', DARK_GREY: '#262626',
@@ -24,10 +26,8 @@ const s = StyleSheet.create({
   },
   headerBar: { position: 'absolute', top: 0, left: 0, right: 0, height: 154, backgroundColor: C.BLACK, paddingHorizontal: 50, paddingTop: 26 },
   logoRow: { flexDirection: 'row', alignItems: 'baseline' },
-  logoMain: { fontFamily: 'Poppins', fontWeight: 600, fontSize: 26, color: C.WARM_WHITE },
-  logoDot: { fontSize: 22, color: C.LIGHT_GREY, marginHorizontal: 4 },
-  logoJess: { fontFamily: 'Poppins', fontWeight: 600, fontSize: 28, color: C.WARM_WHITE },
-  tagline: { fontSize: 7, color: '#666666', marginTop: 6, letterSpacing: 2.5 },
+  wordmark: { fontFamily: 'Oswald', fontWeight: 700, fontSize: 30, color: C.WARM_WHITE, letterSpacing: 0.5 },
+  tagline: { fontFamily: 'Oswald', fontWeight: 700, fontSize: 7, color: '#8a8a8a', marginTop: 6, letterSpacing: 2.5 },
   taglineRule: { borderBottomWidth: 0.4, borderBottomColor: C.ACCENT, width: 220, marginTop: 3 },
   rdBadge: { position: 'absolute', right: 50, top: 24, width: 168, height: 90, borderRadius: 3, backgroundColor: C.DARK_GREY, borderWidth: 0.4, borderColor: C.ACCENT, paddingTop: 8, alignItems: 'center' },
   rdTitle: { fontFamily: 'Helvetica-Bold', fontSize: 6.5, color: C.LIGHT_GREY, marginBottom: 6, letterSpacing: 1 },
@@ -62,9 +62,7 @@ function HeaderBar() {
   return (
     <View fixed style={s.headerBar}>
       <View style={s.logoRow}>
-        <Text style={s.logoMain}>hercoach</Text>
-        <Text style={s.logoDot}>·</Text>
-        <Text style={s.logoJess}>Jess</Text>
+        <Text style={s.wordmark}>hercoach.jess</Text>
       </View>
       <Text style={s.tagline}>L E S S   R E S T R I C T I O N .   M O R E   Y O U .</Text>
       <View style={s.taglineRule} />
@@ -76,7 +74,7 @@ function HeaderBar() {
 function FooterBar() {
   return (
     <View fixed style={s.footerBar}>
-      <Text style={s.footerL}>hercoach Jess  ·  Check-in feedback  ·  Personalised &amp; confidential, not for redistribution</Text>
+      <Text style={s.footerL}>hercoach.jess  ·  Check-in feedback  ·  Personalised &amp; confidential, not for redistribution</Text>
       <Text style={s.footerR} render={({ pageNumber }) => `Page ${pageNumber}`} />
     </View>
   )
@@ -112,7 +110,7 @@ export default function CheckinFeedbackDocument({ client, checkin, previousCheck
   const paragraphs = (feedback || '').split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean)
 
   return (
-    <Document title={`${client.full_name} — Check-in feedback, Week ${checkin.week_number ?? ''}`} author="hercoach Jess, Registered Dietitian (HCPC)">
+    <Document title={`${client.full_name} — Check-in feedback, Week ${checkin.week_number ?? ''}`} author="hercoach.jess, Registered Dietitian (HCPC)">
       <Page size="A4" style={s.page}>
         <HeaderBar />
         <FooterBar />

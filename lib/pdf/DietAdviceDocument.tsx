@@ -1,7 +1,12 @@
 /* eslint-disable jsx-a11y/alt-text */
-import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer'
+import { Document, Page, Text, View, StyleSheet, Font } from '@react-pdf/renderer'
 import type { DietSubmission } from '@/types'
 import { shortDayLabel, weekLabel } from '@/lib/diet-week'
+import { POPPINS_SEMIBOLD_DATAURI } from './poppins-font'
+import { OSWALD_BOLD_DATAURI } from './oswald-font'
+
+Font.register({ family: 'Poppins', src: POPPINS_SEMIBOLD_DATAURI, fontWeight: 600 })
+Font.register({ family: 'Oswald', src: OSWALD_BOLD_DATAURI, fontWeight: 700 })
 
 /**
  * Coach-side PDF export for a client's diet week + Jess's advice.
@@ -42,9 +47,8 @@ const s = StyleSheet.create({
     paddingHorizontal: 48, paddingTop: 22,
   },
   logoRow: { flexDirection: 'row', alignItems: 'baseline' },
-  logoMain: { fontFamily: 'Times-Italic', fontSize: 22, color: C.WARM_WHITE },
-  logoJess: { fontFamily: 'Times-Italic', fontSize: 24, color: C.WARM_WHITE, marginLeft: 6 },
-  tagline: { fontSize: 7, color: '#888', marginTop: 7, letterSpacing: 2 },
+  wordmark: { fontFamily: 'Oswald', fontWeight: 700, fontSize: 25, color: C.WARM_WHITE, letterSpacing: 0.5 },
+  tagline: { fontFamily: 'Oswald', fontWeight: 700, fontSize: 7, color: '#8a8a8a', marginTop: 7, letterSpacing: 2 },
   rdBadge: {
     position: 'absolute', right: 48, top: 22,
     paddingTop: 6, paddingHorizontal: 12, paddingBottom: 8,
@@ -70,7 +74,7 @@ const s = StyleSheet.create({
   },
   noteEyebrow: { fontSize: 7, letterSpacing: 1.4, color: C.MID_GREY, marginBottom: 4 },
   noteGreeting: {
-    fontFamily: 'Times-Italic', fontSize: 20, color: C.BLACK,
+    fontFamily: 'Poppins', fontWeight: 600, fontSize: 20, color: C.BLACK,
     marginBottom: 12, lineHeight: 1.2,
   },
   noteBody: {
@@ -78,7 +82,7 @@ const s = StyleSheet.create({
     marginBottom: 6,
   },
   noteSignature: {
-    fontFamily: 'Times-Italic', fontSize: 12, color: C.OFF_BLACK,
+    fontFamily: 'Poppins', fontWeight: 600, fontSize: 12, color: C.OFF_BLACK,
     marginTop: 12,
   },
 
@@ -88,10 +92,10 @@ const s = StyleSheet.create({
     marginTop: 12, marginBottom: 12,
   },
   refEyebrow: { fontSize: 7, letterSpacing: 1.4, color: C.MID_GREY, marginBottom: 3 },
-  refTitle: { fontFamily: 'Times-Italic', fontSize: 15, color: C.BLACK },
+  refTitle: { fontFamily: 'Poppins', fontWeight: 600, fontSize: 15, color: C.BLACK },
 
   daySection: { marginBottom: 10 },
-  dayHead: { fontFamily: 'Times-Italic', fontSize: 12, color: C.BLACK, marginBottom: 3 },
+  dayHead: { fontFamily: 'Poppins', fontWeight: 600, fontSize: 12, color: C.BLACK, marginBottom: 3 },
   dayRule: { borderBottomWidth: 0.4, borderBottomColor: C.RULE_LIGHT, marginBottom: 5 },
 
   blockLabel: {
@@ -129,12 +133,11 @@ export default function DietAdviceDocument({
     .filter(Boolean)
 
   return (
-    <Document title={`Note for ${clientName} — ${submission.week_start}`} author="hercoach Jess">
+    <Document title={`Note for ${clientName} — ${submission.week_start}`} author="hercoach.jess">
       <Page size="A4" style={s.page}>
         <View style={s.headerBar} fixed>
           <View style={s.logoRow}>
-            <Text style={s.logoMain}>hercoach</Text>
-            <Text style={s.logoJess}>Jess</Text>
+            <Text style={s.wordmark}>hercoach.jess</Text>
           </View>
           <Text style={s.tagline}>L E S S    R E S T R I C T I O N .    M O R E    Y O U .</Text>
           <View style={s.rdBadge}>
@@ -144,7 +147,7 @@ export default function DietAdviceDocument({
         </View>
 
         <View style={s.footerBar} fixed>
-          <Text style={s.footerL}>hercoach Jess · Registered Dietitian (HCPC) · confidential</Text>
+          <Text style={s.footerL}>hercoach.jess · Registered Dietitian (HCPC) · confidential</Text>
           <Text style={s.footerR} render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`} />
         </View>
 

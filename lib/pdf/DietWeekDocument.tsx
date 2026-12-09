@@ -1,7 +1,12 @@
 /* eslint-disable jsx-a11y/alt-text */
-import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer'
+import { Document, Page, Text, View, StyleSheet, Font } from '@react-pdf/renderer'
 import type { DietSubmission } from '@/types'
 import { shortDayLabel, weekLabel } from '@/lib/diet-week'
+import { POPPINS_SEMIBOLD_DATAURI } from './poppins-font'
+import { OSWALD_BOLD_DATAURI } from './oswald-font'
+
+Font.register({ family: 'Poppins', src: POPPINS_SEMIBOLD_DATAURI, fontWeight: 600 })
+Font.register({ family: 'Oswald', src: OSWALD_BOLD_DATAURI, fontWeight: 700 })
 
 const C = {
   BLACK: '#080808',
@@ -31,9 +36,8 @@ const s = StyleSheet.create({
     paddingHorizontal: 48, paddingTop: 22,
   },
   logoRow: { flexDirection: 'row', alignItems: 'baseline' },
-  logoMain: { fontFamily: 'Times-Italic', fontSize: 22, color: C.WARM_WHITE },
-  logoJess: { fontFamily: 'Times-Italic', fontSize: 24, color: C.WARM_WHITE, marginLeft: 6 },
-  tagline: { fontSize: 7, color: '#888', marginTop: 7, letterSpacing: 2 },
+  wordmark: { fontFamily: 'Oswald', fontWeight: 700, fontSize: 25, color: C.WARM_WHITE, letterSpacing: 0.5 },
+  tagline: { fontFamily: 'Oswald', fontWeight: 700, fontSize: 7, color: '#8a8a8a', marginTop: 7, letterSpacing: 2 },
   rdBadge: {
     position: 'absolute', right: 48, top: 22,
     paddingTop: 6, paddingHorizontal: 12, paddingBottom: 8,
@@ -55,11 +59,11 @@ const s = StyleSheet.create({
     paddingBottom: 8, borderBottomWidth: 0.5, borderBottomColor: C.RULE_LIGHT, marginBottom: 12,
   },
   eyebrow: { fontSize: 7, color: C.MID_GREY, letterSpacing: 1.4, marginBottom: 4 },
-  docTitle: { fontFamily: 'Times-Italic', fontSize: 22, color: C.BLACK },
+  docTitle: { fontFamily: 'Poppins', fontWeight: 600, fontSize: 22, color: C.BLACK },
   docMeta: { fontSize: 8, color: C.MID_GREY, marginTop: 4 },
 
   daySection: { marginBottom: 12 },
-  dayHead: { fontFamily: 'Times-Italic', fontSize: 14, color: C.BLACK, marginBottom: 4 },
+  dayHead: { fontFamily: 'Poppins', fontWeight: 600, fontSize: 14, color: C.BLACK, marginBottom: 4 },
   dayRule: { borderBottomWidth: 0.4, borderBottomColor: C.RULE_LIGHT, marginBottom: 6 },
 
   blockLabel: { fontSize: 7, color: C.MID_GREY, letterSpacing: 1, marginTop: 4, marginBottom: 2 },
@@ -94,8 +98,7 @@ export default function DietWeekDocument({ submission, clientName }: { submissio
       <Page size="A4" style={s.page}>
         <View style={s.headerBar} fixed>
           <View style={s.logoRow}>
-            <Text style={s.logoMain}>hercoach</Text>
-            <Text style={s.logoJess}>Jess</Text>
+            <Text style={s.wordmark}>hercoach.jess</Text>
           </View>
           <Text style={s.tagline}>L E S S    R E S T R I C T I O N .    M O R E    Y O U .</Text>
           <View style={s.rdBadge}>
@@ -105,7 +108,7 @@ export default function DietWeekDocument({ submission, clientName }: { submissio
         </View>
 
         <View style={s.footerBar} fixed>
-          <Text style={s.footerL}>hercoach Jess · confidential client submission</Text>
+          <Text style={s.footerL}>hercoach.jess · confidential client submission</Text>
           <Text style={s.footerR} render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`} />
         </View>
 

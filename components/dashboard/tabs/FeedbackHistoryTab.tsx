@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Card, { CardBody, CardHeader } from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import { formatDate } from '@/lib/utils'
+import { previewPdf, downloadPdf, pdfFilename } from '@/lib/pdf-client'
 import type { Client, CheckinSubmission } from '@/types'
 
 interface Props {
@@ -18,31 +19,22 @@ interface Props {
  */
 export default function FeedbackHistoryTab({ checkins, client }: Props) {
   const withFeedback = checkins.filter((c) => (c.coach_feedback ?? '').trim().length > 0)
-  const [busy, setBusy] = useState<Record<string, 'pdf' | 'copy' | null>>({})
+  const [busy, setBusy] = useState<Record<string, 'preview' | 'pdf' | 'copy' | null>>({})
   const [error, setError] = useState<Record<string, string>>({})
   const [copied, setCopied] = useState<Record<string, boolean>>({})
 
-  async function downloadPdf(checkin: CheckinSubmission) {
-    setBusy((b) => ({ ...b, [checkin.id]: 'pdf' }))
+  async function runPdf(checkin: CheckinSubmission, action: 'preview' | 'pdf') {
+    setBusy((b) => ({ ...b, [checkin.id]: action }))
     setError((e) => ({ ...e, [checkin.id]: '' }))
+    const fetcher = () => fetch('/api/pdf/checkin-feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clientId: client.id, checkinId: checkin.id, feedback: checkin.coach_feedback }),
+    })
+    const filename = pdfFilename({ kind: 'checkin-feedback', clientName: client.full_name, week: checkin.week_number, date: checkin.created_at })
     try {
-      const res = await fetch('/api/pdf/checkin-feedback', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clientId: client.id, checkinId: checkin.id, feedback: checkin.coach_feedback }),
-      })
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({ error: 'Export failed.' }))
-        throw new Error(data.error || 'Export failed.')
-      }
-      const blob = await res.blob()
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      const safe = (client.full_name || 'client').replace(/[^a-z0-9]+/gi, '-').toLowerCase()
-      a.href = url
-      a.download = `${safe}-checkin-feedback-week-${checkin.week_number ?? 'x'}.pdf`
-      document.body.appendChild(a); a.click(); document.body.removeChild(a)
-      URL.revokeObjectURL(url)
+      if (action === 'preview') await previewPdf(fetcher, filename)
+      else await downloadPdf(fetcher, filename)
     } catch (e: unknown) {
       setError((er) => ({ ...er, [checkin.id]: e instanceof Error ? e.message : 'Export failed.' }))
     } finally {
@@ -95,7 +87,10 @@ export default function FeedbackHistoryTab({ checkins, client }: Props) {
                   <Button size="sm" variant="ghost" onClick={() => copyText(checkin)}>
                     {copied[checkin.id] ? 'Copied' : 'Copy text'}
                   </Button>
-                  <Button size="sm" variant="outline" loading={busy[checkin.id] === 'pdf'} onClick={() => downloadPdf(checkin)}>
+                  <Button size="sm" variant="outline" loading={busy[checkin.id] === 'preview'} onClick={() => runPdf(checkin, 'preview')}>
+                    Preview
+                  </Button>
+                  <Button size="sm" variant="outline" loading={busy[checkin.id] === 'pdf'} onClick={() => runPdf(checkin, 'pdf')}>
                     Download PDF
                   </Button>
                 </div>
