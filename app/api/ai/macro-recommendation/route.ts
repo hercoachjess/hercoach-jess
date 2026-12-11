@@ -4,6 +4,7 @@ import { requireCoach } from '@/lib/supabase/require-coach'
 import { getCoachStyleBlock } from '@/lib/ai/coach-style'
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { Client, CheckinSubmission, MacroTargets } from '@/types'
+import { AI_MODELS } from '@/lib/ai/models'
 
 // Anthropic streaming responses can run 20-40s on the longer prompts.
 // Vercel default is 10s, bump to 60s so requests dont timeout mid-call.
@@ -113,7 +114,7 @@ Respond with a JSON object ONLY, no markdown fences:
 }`
 
     const message = await anthropic.messages.create({
-      model: 'claude-sonnet-4-5',
+      model: AI_MODELS.smart,
       max_tokens: 800,
       messages: [{ role: 'user', content: prompt }],
     })

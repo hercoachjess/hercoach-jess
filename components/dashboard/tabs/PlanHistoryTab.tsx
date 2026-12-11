@@ -8,7 +8,7 @@ import Badge from '@/components/ui/Badge'
 import Modal from '@/components/ui/Modal'
 import PdfExportModal from '@/components/dashboard/PdfExportModal'
 import { buildDefaultCustomisation, type PdfCustomisation } from '@/lib/pdf/plan-content'
-import { previewPdf, downloadPdf, previewStoredPdf, downloadStoredPdf, pdfFilename } from '@/lib/pdf-client'
+import { previewPdf, downloadPdf, pdfFilename } from '@/lib/pdf-client'
 import { formatDate, nextVersionNumber } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
 import type { Client, MealPlan, TrainingPlan, PlanHistory } from '@/types'
@@ -82,25 +82,9 @@ export default function PlanHistoryTab({
       const versions = planHistory.map((p) => p.version)
       const newVersion = nextVersionNumber(versions)
 
-      // Generate PDF
-      const pdfRes = await fetch('/api/pdf/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          clientId,
-          mealPlan: currentMealPlan,
-          trainingPlan: currentTrainingPlan,
-          version: newVersion,
-          includeNumbers,
-        }),
-      })
-      if (!pdfRes.ok) {
-        const j = await pdfRes.json().catch(() => ({}))
-        throw new Error(j.error || 'Could not generate the plan PDF.')
-      }
-      const pdfData = await pdfRes.json()
-      const pdfUrl = pdfData.pdf_url ?? null
-
+      // Save the plan DATA (snapshot). The PDF is generated fresh on demand
+      // from this snapshot (Preview / Download / Send), so saving can't fail on
+      // PDF generation and never stores a PDF that later looks out of date.
       const supabase = createClient()
 
       // Mark all existing as not current
@@ -118,7 +102,7 @@ export default function PlanHistoryTab({
         note: variantTag + (changeNote || `Plan saved ${new Date().toLocaleDateString('en-GB')}`),
         meal_plan_snapshot: currentMealPlan,
         training_plan_snapshot: currentTrainingPlan,
-        pdf_url: pdfUrl,
+        pdf_url: null,
         is_current: true,
       })
       if (e2) throw new Error(e2.message)
@@ -163,7 +147,7 @@ export default function PlanHistoryTab({
       {/* Explainer */}
       <div className="px-5 py-4 bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.24)] rounded-sm">
         <p className="text-sm text-[#b8b4ac] leading-relaxed">
-          When you save a plan, both the meal plan and training plan are combined into a branded PDF saved here with a new version number. The previous plan automatically becomes &lsquo;previous&rsquo;, nothing is lost.
+          When you save a plan, the current meal plan and training plan are snapshotted here as a new version. The branded PDF is generated fresh each time you preview, download or send it, so it always looks right. The previous plan automatically becomes &lsquo;previous&rsquo;, nothing is lost.
         </p>
       </div>
 
@@ -208,16 +192,11 @@ export default function PlanHistoryTab({
                   <span className="text-xs text-[#b8b4ac]">{formatDate(entry.created_at)}</span>
                 </div>
               </CardHeader>
-              <CardBody className="flex items-center justify-between">
+              <CardBody className="flex items-center justify-between gap-3 flex-wrap">
                 <p className="text-sm text-[#e0d8cc]">{cleanNote}</p>
-                <div className="flex gap-2">
-                  {entry.pdf_url && (
-                    <>
-                      <Button size="sm" variant="outline" onClick={() => previewStoredPdf(entry.pdf_url!)}>View PDF</Button>
-                      <DownloadStoredButton url={entry.pdf_url} filename={pdfFilename({ kind: 'plan', clientName: client?.full_name, version: entry.version, variant: noNumbers ? 'no-numbers' : 'with-numbers', date: entry.created_at })} />
-                      <CopyPdfLinkButton url={entry.pdf_url} />
-                      <SendToClientButton url={entry.pdf_url} client={client} version={entry.version} />
-                    </>
+                <div className="flex gap-2 flex-wrap justify-end">
+                  {(entry.meal_plan_snapshot || entry.training_plan_snapshot) && (
+                    <PlanHistoryActions entry={entry} client={client} />
                   )}
                   {!entry.is_current && (
                     <Button
@@ -246,13 +225,13 @@ export default function PlanHistoryTab({
         footer={
           <>
             <Button variant="ghost" onClick={() => setSaveModalOpen(false)}>Cancel</Button>
-            <Button onClick={saveToHistory} loading={saving}>Save &amp; generate PDF</Button>
+            <Button onClick={saveToHistory} loading={saving}>Save version</Button>
           </>
         }
       >
         <div className="flex flex-col gap-5">
           <p className="text-sm text-[#e0d8cc] leading-relaxed">
-            This will snapshot the current meal plan and training plan, generate a combined PDF, and save it as a new version.
+            This snapshots the current meal plan and training plan as a new version. You can preview, download or send the branded PDF from the list afterwards.
           </p>
 
           {/* PDF variant toggle */}
@@ -360,96 +339,81 @@ export default function PlanHistoryTab({
   )
 }
 
-// Download a stored (cross-origin) PDF by fetching the bytes — the `download`
-// attribute is ignored cross-origin, so a plain <a download> would just open it.
-function DownloadStoredButton({ url, filename }: { url: string; filename: string }) {
-  const [busy, setBusy] = useState(false)
+// Actions for one saved plan: Preview / Download regenerate the PDF fresh from
+// the stored snapshot (so it always uses the current, clean renderer and is
+// never a stale broken file), and Send-to-client regenerates + uploads a fresh
+// public copy to share.
+function PlanHistoryActions({ entry, client }: { entry: PlanHistory; client?: Client }) {
+  const [busy, setBusy] = useState<'preview' | 'download' | 'share' | null>(null)
   const [err, setErr] = useState('')
-  async function handle() {
-    setBusy(true); setErr('')
-    try { await downloadStoredPdf(url, filename) }
-    catch (e: unknown) { setErr(e instanceof Error ? e.message : 'Download failed.') }
-    finally { setBusy(false) }
-  }
-  return (
-    <>
-      <Button size="sm" variant="ghost" loading={busy} onClick={handle}>Download</Button>
-      {err && <span className="text-xs text-[#b06060] self-center">{err}</span>}
-    </>
-  )
-}
-
-// Inline copy-PDF-link button, used in the plan history list
-function CopyPdfLinkButton({ url }: { url: string }) {
-  const [copied, setCopied] = useState(false)
-  async function handleCopy() {
-    try {
-      await navigator.clipboard.writeText(url)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1800)
-    } catch {
-      const ta = document.createElement('textarea')
-      ta.value = url; document.body.appendChild(ta); ta.select()
-      document.execCommand('copy'); document.body.removeChild(ta)
-      setCopied(true); setTimeout(() => setCopied(false), 1800)
-    }
-  }
-  return (
-    <Button size="sm" variant="ghost" onClick={handleCopy}>
-      {copied ? '✓ Copied' : 'Copy link'}
-    </Button>
-  )
-}
-
-// Share menu, uses native Web Share when available (mobile), otherwise
-// shows a dropdown of WhatsApp / email / SMS / copy-message-text fallbacks
-// pre-populated with a templated coach-to-client message.
-function SendToClientButton({ url, client, version }: { url: string; client?: Client; version: string }) {
   const [menuOpen, setMenuOpen] = useState(false)
-  const firstName = client?.full_name?.split(' ')[0] || 'there'
-  const message = `Hi ${firstName}, your ${version} plan is ready. Have a read through and let me know what you think. Any questions just shout., Jess
+  const [shareUrl, setShareUrl] = useState<string | null>(entry.pdf_url ?? null)
 
-${url}`
+  const noNumbers = (entry.note || '').startsWith('[no numbers]')
+  const filename = pdfFilename({ kind: 'plan', clientName: client?.full_name, version: entry.version, variant: noNumbers ? 'client-copy' : 'with-macros', date: entry.created_at })
+  const inlineFetcher = () => fetch('/api/pdf/plan-history', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ planHistoryId: entry.id, mode: 'inline' }),
+  })
 
-  async function tryNativeShare(): Promise<boolean> {
-    // Web Share API on mobile (Safari, Chrome) opens the OS share sheet.
-    if (typeof navigator !== 'undefined' && 'share' in navigator) {
-      try {
-        await navigator.share({ title: `Your ${version} plan`, text: message, url })
-        return true
-      } catch {
-        return false
-      }
-    }
-    return false
+  async function run(kind: 'preview' | 'download') {
+    setBusy(kind); setErr('')
+    try {
+      if (kind === 'preview') await previewPdf(inlineFetcher, filename)
+      else await downloadPdf(inlineFetcher, filename)
+    } catch (e: unknown) { setErr(e instanceof Error ? e.message : 'Something went wrong.') }
+    finally { setBusy(null) }
   }
 
-  async function handleClick() {
-    const shared = await tryNativeShare()
-    if (!shared) setMenuOpen((o) => !o)
+  // Regenerate a fresh public copy so the client always receives the clean PDF.
+  async function freshShareUrl(): Promise<string> {
+    const res = await fetch('/api/pdf/plan-history', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ planHistoryId: entry.id, mode: 'save' }),
+    })
+    if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error || 'Could not prepare the share link.') }
+    const d = await res.json(); setShareUrl(d.pdf_url); return d.pdf_url as string
+  }
+
+  async function share() {
+    setBusy('share'); setErr('')
+    try {
+      const url = await freshShareUrl()
+      const firstName = client?.full_name?.split(' ')[0] || 'there'
+      const message = `Hi ${firstName}, your ${entry.version} plan is ready. Have a read through and let me know what you think. Any questions just shout. Jess\n\n${url}`
+      if (typeof navigator !== 'undefined' && 'share' in navigator) {
+        try { await navigator.share({ title: `Your ${entry.version} plan`, text: message, url }); return } catch { /* fall through */ }
+      }
+      setMenuOpen((o) => !o)
+    } catch (e: unknown) { setErr(e instanceof Error ? e.message : 'Could not share.') }
+    finally { setBusy(null) }
   }
 
   const enc = encodeURIComponent
   const phoneRaw = (client?.phone || '').replace(/[^0-9+]/g, '')
-  const whatsappUrl = phoneRaw
-    ? `https://wa.me/${phoneRaw.replace(/^\+/, '')}?text=${enc(message)}`
-    : `https://wa.me/?text=${enc(message)}`
+  const firstName = client?.full_name?.split(' ')[0] || 'there'
+  const message = shareUrl ? `Hi ${firstName}, your ${entry.version} plan is ready. Have a read through and let me know what you think. Any questions just shout. Jess\n\n${shareUrl}` : ''
+  const whatsappUrl = phoneRaw ? `https://wa.me/${phoneRaw.replace(/^\+/, '')}?text=${enc(message)}` : `https://wa.me/?text=${enc(message)}`
   const smsUrl = phoneRaw ? `sms:${phoneRaw}?body=${enc(message)}` : `sms:?body=${enc(message)}`
-  const mailUrl = `mailto:${client?.email || ''}?subject=${enc(`Your ${version} plan from Jess`)}&body=${enc(message)}`
+  const mailUrl = `mailto:${client?.email || ''}?subject=${enc(`Your ${entry.version} plan from Jess`)}&body=${enc(message)}`
 
   return (
-    <div className="relative inline-block">
-      <Button size="sm" onClick={handleClick}>Send to client</Button>
-      {menuOpen && (
-        <div className="absolute right-0 top-full mt-1 z-20 min-w-[200px] bg-[#141414] border border-[rgba(255,255,255,0.24)] rounded-sm shadow-lg flex flex-col py-1">
-          <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" onClick={() => setMenuOpen(false)} className="px-4 py-2 text-xs tracking-widest uppercase text-[#e0d8cc] hover:bg-[rgba(255,255,255,0.06)] transition-colors">WhatsApp</a>
-          <a href={mailUrl} onClick={() => setMenuOpen(false)} className="px-4 py-2 text-xs tracking-widest uppercase text-[#e0d8cc] hover:bg-[rgba(255,255,255,0.06)] transition-colors">Email</a>
-          <a href={smsUrl} onClick={() => setMenuOpen(false)} className="px-4 py-2 text-xs tracking-widest uppercase text-[#e0d8cc] hover:bg-[rgba(255,255,255,0.06)] transition-colors">SMS</a>
-          <button onClick={async () => { await navigator.clipboard.writeText(message); setMenuOpen(false) }} className="text-left px-4 py-2 text-xs tracking-widest uppercase text-[#e0d8cc] hover:bg-[rgba(255,255,255,0.06)] transition-colors">
-            Copy full message
-          </button>
-        </div>
-      )}
+    <div className="flex gap-2 flex-wrap items-center">
+      <Button size="sm" variant="outline" loading={busy === 'preview'} onClick={() => run('preview')}>Preview</Button>
+      <Button size="sm" variant="ghost" loading={busy === 'download'} onClick={() => run('download')}>Download</Button>
+      <div className="relative inline-block">
+        <Button size="sm" loading={busy === 'share'} onClick={share}>Send to client</Button>
+        {menuOpen && shareUrl && (
+          <div className="absolute right-0 top-full mt-1 z-20 min-w-[200px] bg-[#141414] border border-[rgba(255,255,255,0.24)] rounded-sm shadow-lg flex flex-col py-1">
+            <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" onClick={() => setMenuOpen(false)} className="px-4 py-2 text-xs tracking-widest uppercase text-[#e0d8cc] hover:bg-[rgba(255,255,255,0.06)] transition-colors">WhatsApp</a>
+            <a href={mailUrl} onClick={() => setMenuOpen(false)} className="px-4 py-2 text-xs tracking-widest uppercase text-[#e0d8cc] hover:bg-[rgba(255,255,255,0.06)] transition-colors">Email</a>
+            <a href={smsUrl} onClick={() => setMenuOpen(false)} className="px-4 py-2 text-xs tracking-widest uppercase text-[#e0d8cc] hover:bg-[rgba(255,255,255,0.06)] transition-colors">SMS</a>
+            <button onClick={async () => { try { await navigator.clipboard.writeText(message) } catch { /* ignore */ } setMenuOpen(false) }} className="text-left px-4 py-2 text-xs tracking-widest uppercase text-[#e0d8cc] hover:bg-[rgba(255,255,255,0.06)] transition-colors">Copy full message</button>
+            <button onClick={async () => { try { await navigator.clipboard.writeText(shareUrl) } catch { /* ignore */ } setMenuOpen(false) }} className="text-left px-4 py-2 text-xs tracking-widest uppercase text-[#b8b4ac] border-t border-[rgba(255,255,255,0.10)] hover:bg-[rgba(255,255,255,0.06)] transition-colors">Copy link only</button>
+          </div>
+        )}
+      </div>
+      {err && <span className="text-xs text-[#b06060]">{err}</span>}
     </div>
   )
 }

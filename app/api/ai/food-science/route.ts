@@ -5,6 +5,7 @@ import { getCoachStyleBlock } from '@/lib/ai/coach-style'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { extractJson } from '@/lib/ai/extract-json'
 import type { Client, CheckinSubmission, Meal, MacroTargets, FoodFact } from '@/types'
+import { AI_MODELS } from '@/lib/ai/models'
 
 // Anthropic can run 20-40s on the longer prompts. Vercel default is 10s.
 export const maxDuration = 60
@@ -114,7 +115,7 @@ Respond with a JSON object ONLY, no markdown fences, in this exact structure:
 }`
 
     const message = await anthropic.messages.create({
-      model: 'claude-sonnet-4-5',
+      model: AI_MODELS.smart,
       max_tokens: 2000,
       messages: [{ role: 'user', content: prompt }],
     })
