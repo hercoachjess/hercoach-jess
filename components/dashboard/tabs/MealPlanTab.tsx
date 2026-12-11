@@ -6,6 +6,7 @@ import Card, { CardBody, CardHeader } from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import PdfExportModal from '@/components/dashboard/PdfExportModal'
 import { buildDefaultCustomisation, type PdfCustomisation } from '@/lib/pdf/plan-content'
+import { previewPdf, downloadPdf, pdfFilename } from '@/lib/pdf-client'
 import { formatDate, macrosForKcal, macroGuidance } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
 import type { Client, MealPlan, Meal, MealItem, FoodFact, OnboardingSubmission } from '@/types'
@@ -50,6 +51,9 @@ export default function MealPlanTab({ client, initialMealPlan, onboarding }: Pro
   const [reviseInstructions, setReviseInstructions] = useState('')
   const [exporting, setExporting] = useState(false)
   const [previewing, setPreviewing] = useState(false)
+  // Which variant the export modal is seeded for: true = coach copy (shows
+  // per-food macros), false = client copy (no numbers). Chosen when opening.
+  const [exportWithMacros, setExportWithMacros] = useState(true)
   const [exportModalOpen, setExportModalOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -279,55 +283,45 @@ export default function MealPlanTab({ client, initialMealPlan, onboarding }: Pro
   // calls when Jess taps Generate PDF. Clear any stale error from an
   // earlier action so the modal doesn't open with a red message that
   // has nothing to do with the export.
-  function exportPdf() {
+  function exportPdf(withMacros: boolean) {
     setError('')
+    setExportWithMacros(withMacros)
     setExportModalOpen(true)
   }
 
   async function runExport(customisation: PdfCustomisation, preview: boolean) {
     if (preview) setPreviewing(true); else setExporting(true)
     setError('')
+    const fetcher = () => fetch('/api/pdf/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clientId: client.id,
+        mealPlan: {
+          ...(mealPlan ?? {}),
+          // Macros amended in the export modal override the plan targets
+          // for this one PDF (chips + nutrition guidance).
+          targets: customisation.macroOverride ?? editedTargets,
+          meals: editedMeals,
+          food_facts: foodFacts,
+          coach_notes: coachNotes,
+        },
+        trainingPlan: null,
+        version: mealPlan?.status === 'saved' ? 'current' : 'draft',
+        includeNumbers: exportWithMacros,
+        scope: 'meal',
+        mode: 'inline',
+        customisation,
+      }),
+    })
+    const filename = pdfFilename({
+      kind: 'meal-plan',
+      clientName: client.full_name,
+      variant: exportWithMacros ? 'with-macros' : 'client-copy',
+    })
     try {
-      const res = await fetch('/api/pdf/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          clientId: client.id,
-          mealPlan: {
-            ...(mealPlan ?? {}),
-            // Macros amended in the export modal override the plan targets
-            // for this one PDF (chips + nutrition guidance).
-            targets: customisation.macroOverride ?? editedTargets,
-            meals: editedMeals,
-            food_facts: foodFacts,
-            coach_notes: coachNotes,
-          },
-          trainingPlan: null,
-          version: mealPlan?.status === 'saved' ? 'current' : 'draft',
-          includeNumbers: true,
-          scope: 'meal',
-          mode: 'inline',
-          customisation,
-        }),
-      })
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({ error: 'Export failed.' }))
-        throw new Error(data.error || 'Export failed.')
-      }
-      const blob = await res.blob()
-      const url = URL.createObjectURL(blob)
-      if (preview) {
-        window.open(url, '_blank', 'noopener,noreferrer')
-        // Give the new tab time to load before revoking.
-        setTimeout(() => URL.revokeObjectURL(url), 60000)
-      } else {
-        const a = document.createElement('a')
-        a.href = url
-        a.download = `${client.full_name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-meal-plan.pdf`
-        document.body.appendChild(a); a.click(); document.body.removeChild(a)
-        URL.revokeObjectURL(url)
-        setExportModalOpen(false)
-      }
+      if (preview) await previewPdf(fetcher, filename)
+      else { await downloadPdf(fetcher, filename); setExportModalOpen(false) }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Export failed.')
     } finally {
@@ -672,9 +666,14 @@ export default function MealPlanTab({ client, initialMealPlan, onboarding }: Pro
               AI draft new version
             </Button>
             {editedMeals.length > 0 && (
-              <Button variant="outline" size="sm" loading={exporting} onClick={exportPdf}>
-                Export as PDF
-              </Button>
+              <>
+                <Button variant="outline" size="sm" loading={exporting && exportWithMacros} onClick={() => exportPdf(true)}>
+                  Export · with macros
+                </Button>
+                <Button variant="outline" size="sm" loading={exporting && !exportWithMacros} onClick={() => exportPdf(false)}>
+                  Export · client copy
+                </Button>
+              </>
             )}
             {mealPlan && !editing && (
               <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
@@ -1445,7 +1444,7 @@ export default function MealPlanTab({ client, initialMealPlan, onboarding }: Pro
         defaults={buildDefaultCustomisation({
           scope: 'meal',
           isTrainingOnly: false,
-          includeNumbers: true,
+          includeNumbers: exportWithMacros,
           statsLine: computeStatsDefault(),
           proteinTargetG: editedTargets.protein_g,
           fatTargetG: editedTargets.fat_g,

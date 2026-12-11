@@ -10,6 +10,7 @@ import type {
   MacroTargets,
   DietPayload,
 } from '@/types'
+import { AI_MODELS } from '@/lib/ai/models'
 
 // Rich analytical prompt with structured output — allow up to 60s so it
 // doesn't time out on Vercel (default is 10s).
@@ -134,7 +135,7 @@ Respond with a JSON object ONLY, no markdown fences:
 }`
 
     const message = await anthropic.messages.create({
-      model: 'claude-sonnet-4-5',
+      model: AI_MODELS.smart,
       max_tokens: 2500,
       messages: [{ role: 'user', content: prompt }],
     })

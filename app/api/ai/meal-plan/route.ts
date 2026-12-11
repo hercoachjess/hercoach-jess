@@ -4,6 +4,7 @@ import { requireCoach } from '@/lib/supabase/require-coach'
 import { getCoachStyleBlock } from '@/lib/ai/coach-style'
 import { extractJson } from '@/lib/ai/extract-json'
 import type { Meal, MacroTargets, FoodFact } from '@/types'
+import { AI_MODELS } from '@/lib/ai/models'
 
 // Anthropic streaming responses can run 20-40s on the longer prompts.
 // Vercel default is 10s, bump to 60s so requests dont timeout mid-call.
@@ -121,7 +122,7 @@ Respond with a JSON object ONLY, no markdown fences, in this exact structure:
     // Safari kills at its 60s fetch timeout. Haiku at ~200 tok/s
     // finishes in 20-30s comfortably inside every timeout window.
     const message = await anthropic.messages.create({
-      model: 'claude-haiku-4-5-20251001',
+      model: AI_MODELS.fast,
       max_tokens: 8000,
       messages: [{ role: 'user', content: prompt }],
     })

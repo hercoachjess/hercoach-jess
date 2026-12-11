@@ -3,6 +3,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { requireCoach } from '@/lib/supabase/require-coach'
 import { getCoachStyleBlock } from '@/lib/ai/coach-style'
 import type { CheckinPayload } from '@/types'
+import { AI_MODELS } from '@/lib/ai/models'
 
 // Anthropic can run 20-40s on the longer prompts. Vercel default is 10s.
 export const maxDuration = 60
@@ -123,7 +124,7 @@ ${styleRules}`
     }
 
     const message = await anthropic.messages.create({
-      model: 'claude-sonnet-4-5',
+      model: AI_MODELS.smart,
       max_tokens: 900,
       messages: [{ role: 'user', content: prompt }],
     })
