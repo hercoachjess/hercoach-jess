@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Card, { CardBody, CardHeader } from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import PdfExportModal from '@/components/dashboard/PdfExportModal'
+import LatestCheckinReviewCard from '@/components/dashboard/LatestCheckinReviewCard'
 import { buildDefaultCustomisation, type PdfCustomisation } from '@/lib/pdf/plan-content'
 import { formatDate } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
@@ -375,6 +376,7 @@ export default function TrainingPlanTab({ client, initialTrainingPlan, onboardin
 
   return (
     <div className="flex flex-col gap-5">
+      <LatestCheckinReviewCard checkins={checkins} focus="training" />
       {/* Header */}
       <Card>
         <CardBody className="flex items-center justify-between">

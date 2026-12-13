@@ -84,8 +84,9 @@ const MEASUREMENT_FIELDS: { key: keyof BodyMeasurements; label: string }[] = [
 export default function CheckinsTab({ checkins, client, onboarding, mealPlan, trainingPlan, dietSubmissions = [] }: Props) {
   const router = useRouter()
   const [expanded, setExpanded] = useState<string | null>(checkins[0]?.id ?? null)
-  const [aiReplyState, setAiReplyState] = useState<Record<string, { loading: boolean; reply: string; concerns: string[]; copied: boolean; error?: string }>>({})
-  // Weekly review state, per check-in.
+  // Weekly review state, per check-in. One AI generator does the whole lot:
+  // snapshot + working_well + flags + recommendations + suggested_targets
+  // + an editable client_message that lands in the feedback textarea.
   const [reviewState, setReviewState] = useState<Record<string, { loading: boolean; error?: string; copied?: boolean; applied?: boolean }>>({})
   const [includeDiary, setIncludeDiary] = useState<Record<string, boolean>>({})
   const [summaryState, setSummaryState] = useState<Record<string, { loading: boolean; error?: string }>>({})
@@ -162,30 +163,10 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
     setFeedbackSaved((s) => ({ ...s, [id]: false }))
   }
 
-  async function generateFeedback(checkin: CheckinSubmission, previous: CheckinSubmission | null) {
-    setFeedbackBusy((b) => ({ ...b, [checkin.id]: 'generate' }))
-    setFeedbackError((e) => ({ ...e, [checkin.id]: '' }))
-    try {
-      const res = await fetch('/api/ai/checkin-feedback', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          clientName: client?.full_name ?? '',
-          clientGoal: client?.goal ?? '',
-          currentCheckin: checkin,
-          previousCheckin: previous,
-          areas: [],
-        }),
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Failed to generate feedback.')
-      setFeedbackValue(checkin.id, data.draft ?? '')
-    } catch (e: unknown) {
-      setFeedbackError((er) => ({ ...er, [checkin.id]: e instanceof Error ? e.message : 'Failed to generate feedback.' }))
-    } finally {
-      setFeedbackBusy((b) => ({ ...b, [checkin.id]: null }))
-    }
-  }
+  // No standalone "generateFeedback" any more — the single "AI coaching
+  // review" generator seeds the feedback textarea with its client_message.
+  // amendFeedback below still uses /api/ai/checkin-feedback in amend-mode
+  // to rewrite a draft against Jess's natural-language instructions.
 
   async function amendFeedback(checkin: CheckinSubmission, previous: CheckinSubmission | null) {
     const instructions = (feedbackAmend[checkin.id] ?? '').trim()
@@ -353,6 +334,15 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
         .update({ ai_weekly_review: data.review })
         .eq('id', checkin.id)
       if (error) throw new Error(error.message)
+      // Seed the client-facing feedback textarea with the review's draft
+      // message so Jess can edit a real message instead of a blank box.
+      // Only overwrite when nothing is saved yet AND she hasn't typed into
+      // this session's draft, so an existing edit is never clobbered.
+      const alreadyHasFeedback = (checkin.coach_feedback ?? '').trim().length > 0
+      const hasLocalDraft = (feedbackDrafts[checkin.id] ?? '').trim().length > 0
+      if (data.review?.client_message && !alreadyHasFeedback && !hasLocalDraft) {
+        setFeedbackDrafts((d) => ({ ...d, [checkin.id]: data.review.client_message }))
+      }
       setReviewState((s) => ({ ...s, [checkin.id]: { loading: false } }))
       router.refresh()
     } catch (e: unknown) {
@@ -393,15 +383,6 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
     router.refresh()
   }
 
-  async function copyReviewMessage(checkin: CheckinSubmission) {
-    const msg = checkin.ai_weekly_review?.client_message
-    if (!msg) return
-    await navigator.clipboard.writeText(msg)
-    setReviewState((s) => ({ ...s, [checkin.id]: { ...(s[checkin.id] || { loading: false }), copied: true } }))
-    setTimeout(() => {
-      setReviewState((s) => ({ ...s, [checkin.id]: { ...(s[checkin.id] || { loading: false }), copied: false } }))
-    }, 2000)
-  }
 
   function openEdit(checkin: CheckinSubmission) {
     setEditing(checkin)
@@ -435,69 +416,6 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
     router.refresh()
   }
 
-  async function draftAiReply(checkin: CheckinSubmission) {
-    if (!client) return
-    setAiReplyState((s) => ({ ...s, [checkin.id]: { loading: true, reply: s[checkin.id]?.reply || '', concerns: [], copied: false } }))
-    // Previous check-in for comparison context (next in the sorted list, checkins is desc by created_at).
-    const idx = checkins.findIndex((c) => c.id === checkin.id)
-    const previousCheckin = idx >= 0 && idx + 1 < checkins.length ? checkins[idx + 1] : null
-    // Pull the last 4 actual replies Jess sent so the AI knows what NOT to
-    // repeat and can mirror her voice. Also pull the cached summaries from
-    // older weeks for continuity. Both ordered most-recent-first.
-    const older = idx >= 0 ? checkins.slice(idx + 1) : []
-    const priorReplies = older
-      .filter((c) => c.coach_response_sent && c.coach_response_sent.trim().length > 0)
-      .slice(0, 4)
-      .map((c) => ({
-        week_number: c.week_number,
-        date: c.created_at.slice(0, 10),
-        reply: c.coach_response_sent as string,
-      }))
-    const priorSummaries = older
-      .filter((c) => c.ai_summary && c.ai_summary.length > 0)
-      .slice(0, 4)
-      .map((c) => ({
-        week_number: c.week_number,
-        date: c.created_at.slice(0, 10),
-        bullets: c.ai_summary as string[],
-      }))
-    try {
-      const res = await fetch('/api/ai/checkin-reply', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          client: {
-            id: client.id,
-            full_name: client.full_name,
-            goal: client.goal,
-            primary_goal_kcal: client.primary_goal_kcal,
-            protein_target_g: client.protein_target_g,
-          },
-          checkin,
-          previousCheckin,
-          onboardingPayload: onboarding?.payload ?? null,
-          priorReplies,
-          priorSummaries,
-        }),
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error)
-      setAiReplyState((s) => ({ ...s, [checkin.id]: { loading: false, reply: data.reply, concerns: data.concerns || [], copied: false } }))
-    } catch (e: unknown) {
-      setAiReplyState((s) => ({ ...s, [checkin.id]: { loading: false, reply: '', concerns: [], copied: false, error: e instanceof Error ? e.message : 'Failed to draft reply.' } }))
-    }
-  }
-
-  async function copyReply(checkinId: string) {
-    const state = aiReplyState[checkinId]
-    if (!state?.reply) return
-    await navigator.clipboard.writeText(state.reply)
-    setAiReplyState((s) => ({ ...s, [checkinId]: { ...state, copied: true } }))
-    setTimeout(() => {
-      setAiReplyState((s) => ({ ...s, [checkinId]: { ...(s[checkinId] || state), copied: false } }))
-    }, 2000)
-  }
-
   if (checkins.length === 0) {
     return <div className="text-center py-20 text-[#b8b4ac] text-sm">No check-ins yet.</div>
   }
@@ -515,7 +433,6 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
         const p = checkin.payload
         const measurements = checkin.body_measurements ?? {}
         const photos = checkin.photos ?? []
-        const replyState = aiReplyState[checkin.id]
         const reviewed = !!checkin.coach_reviewed_at
         // The next item in the array is the chronologically PREVIOUS check-in
         // (because the list is sorted desc). Its cached AI summary is what we
@@ -569,11 +486,17 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
                   </div>
                 )}
 
-                {/* AI weekly review — the main coaching read-out */}
+                {/* AI coaching review — one generator does the lot:
+                    summary points for Jess + an editable message to send. */}
                 {client && (
                   <div className="pt-4 rounded-sm border border-[rgba(200,154,106,0.3)] bg-[rgba(200,154,106,0.04)] p-4">
                     <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
-                      <p className="text-xs text-[#c89a6a] tracking-widest uppercase">AI weekly review</p>
+                      <div>
+                        <p className="text-xs text-[#c89a6a] tracking-widest uppercase">AI coaching review</p>
+                        <p className="text-[11px] text-[#8a8680] italic leading-relaxed mt-0.5">
+                          Summary points for you, plus a full message to send that you can edit and export as a PDF.
+                        </p>
+                      </div>
                       <div className="flex items-center gap-3 flex-wrap">
                         {weekDiary && (
                           <label className="flex items-center gap-1.5 text-xs text-[#b8b4ac] cursor-pointer select-none">
@@ -596,14 +519,14 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
                     {!review && !rState?.loading && (
                       <p className="text-xs text-[#8a8680] italic leading-relaxed">
                         Pulls this check-in, the trend, their current plan &amp; goals{weekDiary ? ', and this week’s food diary,' : ''} into one read-out:
-                        what&apos;s working, what to watch, specific changes, and a draft message to send.
+                        what&apos;s working, what to watch, specific changes, and a draft message you can edit and send.
                         {!weekDiary && ' (No food diary logged for this week.)'}
                       </p>
                     )}
 
                     {review && (
                       <div className="flex flex-col gap-4">
-                        <ReviewList title="Snapshot" items={review.snapshot} colour="#e0d8cc" />
+                        <ReviewList title="Summary points" items={review.snapshot} colour="#e0d8cc" />
                         <ReviewList title="Working well" items={review.working_well} colour="#7da87d" />
                         {review.flags.length > 0 && <ReviewList title="Flags" items={review.flags} colour="#c89a6a" />}
                         <ReviewList title="Recommended changes" items={review.recommendations} colour="#e0d8cc" />
@@ -625,23 +548,68 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
                           </div>
                         )}
 
-                        {review.client_message && (
-                          <div className="pt-1">
-                            <div className="flex items-center justify-between mb-2">
-                              <p className="text-xs text-[#b8b4ac] tracking-widest uppercase">Draft message to client</p>
-                              <Button size="sm" variant="outline" onClick={() => copyReviewMessage(checkin)}>
-                                {rState?.copied ? 'Copied ✓' : 'Copy'}
-                              </Button>
-                            </div>
-                            <p className="text-sm text-[#e0d8cc] leading-relaxed whitespace-pre-wrap">{review.client_message}</p>
-                          </div>
-                        )}
-
                         <p className="text-[11px] text-[#8a8680] italic">
                           Generated {formatDateTime(review.generated_at)}{review.used_food_diary ? ' · included food diary' : ''}
                         </p>
                       </div>
                     )}
+
+                    {/* Message to client — editable, saveable, amendable,
+                        exportable. Pre-fills from the AI's client_message
+                        on generate, Jess always edits before sending. */}
+                    <div className="mt-5 pt-4 border-t border-[rgba(200,154,106,0.3)]">
+                      <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
+                        <p className="text-xs text-[#b8b4ac] tracking-widest uppercase">Message to client</p>
+                        <div className="flex items-center gap-3">
+                          {feedbackSaved[checkin.id]
+                            ? <span className="text-xs text-[#7da87d]">Saved ✓</span>
+                            : checkin.feedback_updated_at
+                              ? <span className="text-xs text-[#8a8680] italic">Saved {formatDate(checkin.feedback_updated_at)}</span>
+                              : null}
+                        </div>
+                      </div>
+                      {feedbackError[checkin.id] && <p className="text-xs text-[#b06060] mb-2">{feedbackError[checkin.id]}</p>}
+
+                      <textarea
+                        className="input-underline text-sm leading-relaxed w-full"
+                        rows={10}
+                        value={feedbackValue(checkin)}
+                        placeholder={review ? "Edit the AI's draft before sending, or rewrite it entirely. Saved on this check-in and used to build the PDF." : "Generate a review above to pre-fill a draft, or write your own. Saved on this check-in and used to build the PDF."}
+                        onChange={(e) => setFeedbackValue(checkin.id, e.target.value)}
+                      />
+
+                      <div className="mt-3 flex flex-col gap-2">
+                        <textarea
+                          className="input-underline text-sm w-full"
+                          rows={2}
+                          value={feedbackAmend[checkin.id] ?? ''}
+                          placeholder={'Ask AI to tweak the message, e.g. "make it warmer", "add a line about her sleep", "shorten it"'}
+                          onChange={(e) => setFeedbackAmend((a) => ({ ...a, [checkin.id]: e.target.value }))}
+                        />
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            loading={feedbackBusy[checkin.id] === 'amend'}
+                            disabled={!(feedbackAmend[checkin.id] ?? '').trim()}
+                            onClick={() => amendFeedback(checkin, previousCheckin)}
+                          >
+                            Amend with AI
+                          </Button>
+                          <div className="flex gap-2 flex-wrap">
+                            <Button size="sm" variant="ghost" loading={feedbackBusy[checkin.id] === 'preview'} onClick={() => exportFeedbackPdf(checkin, true)}>
+                              Preview PDF
+                            </Button>
+                            <Button size="sm" variant="ghost" loading={feedbackBusy[checkin.id] === 'export'} onClick={() => exportFeedbackPdf(checkin, false)}>
+                              Download PDF
+                            </Button>
+                            <Button size="sm" loading={feedbackBusy[checkin.id] === 'save'} onClick={() => saveFeedback(checkin)}>
+                              Save
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 )}
 
@@ -745,114 +713,6 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
                   <Button size="sm" variant="ghost" onClick={() => openEdit(checkin)}>
                     Edit this check-in
                   </Button>
-                </div>
-
-                {/* AI-drafted reply, edit before sending */}
-                {client && (
-                  <div className="pt-4 border-t border-[rgba(255,255,255,0.14)]">
-                    <div className="flex items-center justify-between mb-3">
-                      <p className="text-xs text-[#b8b4ac] tracking-widest uppercase">AI-drafted reply</p>
-                      <div className="flex gap-2">
-                        <Button size="sm" variant="outline" loading={replyState?.loading} onClick={() => draftAiReply(checkin)}>
-                          {replyState?.reply ? 'Regenerate' : 'Draft reply'}
-                        </Button>
-                        {replyState?.reply && (
-                          <Button size="sm" onClick={() => copyReply(checkin.id)}>
-                            {replyState.copied ? 'Copied ✓' : 'Copy'}
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                    {replyState?.concerns && replyState.concerns.length > 0 && (
-                      <div className="mb-3 px-3 py-2 border-l-2 border-[#c89a6a] bg-[rgba(200,154,106,0.05)]">
-                        <p className="text-xs text-[#c89a6a] tracking-wider uppercase mb-1">Clinical flag</p>
-                        {replyState.concerns.map((c, i) => (
-                          <p key={i} className="text-xs text-[#e0d8cc] leading-relaxed">{c}</p>
-                        ))}
-                      </div>
-                    )}
-                    {replyState?.error && (
-                      <p className="text-xs text-[#b06060] mb-2">{replyState.error}</p>
-                    )}
-                    {replyState?.reply ? (
-                      <textarea
-                        className="input-underline text-sm leading-relaxed w-full"
-                        rows={12}
-                        value={replyState.reply}
-                        onChange={(e) => setAiReplyState((s) => ({ ...s, [checkin.id]: { ...(s[checkin.id] || { loading: false, concerns: [], copied: false, reply: '' }), reply: e.target.value } }))}
-                      />
-                    ) : (
-                      <p className="text-xs text-[#8a8680] italic leading-relaxed">
-                        Click &ldquo;Draft reply&rdquo;, uses this check-in, the previous one for comparison, and the client&apos;s onboarding context. You can edit before copying.
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {/* Feedback to client — generate (comparing to last week), amend with AI, save, export a branded PDF */}
-                <div className="pt-4 border-t border-[rgba(255,255,255,0.14)]">
-                  <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
-                    <p className="text-xs text-[#b8b4ac] tracking-widest uppercase">Feedback to client</p>
-                    <div className="flex items-center gap-3">
-                      {feedbackSaved[checkin.id]
-                        ? <span className="text-xs text-[#7da87d]">Saved ✓</span>
-                        : checkin.feedback_updated_at
-                          ? <span className="text-xs text-[#8a8680] italic">Saved {formatDate(checkin.feedback_updated_at)}</span>
-                          : null}
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        loading={feedbackBusy[checkin.id] === 'generate'}
-                        onClick={() => generateFeedback(checkin, previousCheckin)}
-                      >
-                        {feedbackValue(checkin).trim() ? 'Regenerate' : 'Generate feedback'}
-                      </Button>
-                    </div>
-                  </div>
-                  <p className="text-xs text-[#8a8680] italic leading-relaxed mb-3">
-                    A ready-to-send feedback note{previousCheckin ? ', automatically comparing this week to last week' : ''}. Save as you go, refine it with AI, then export a branded PDF to send on WhatsApp. You always review and edit before sending.
-                  </p>
-                  {feedbackError[checkin.id] && <p className="text-xs text-[#b06060] mb-2">{feedbackError[checkin.id]}</p>}
-
-                  <textarea
-                    className="input-underline text-sm leading-relaxed w-full"
-                    rows={10}
-                    value={feedbackValue(checkin)}
-                    placeholder="Generate feedback, or write your own. It's saved on this check-in and used to build the PDF."
-                    onChange={(e) => setFeedbackValue(checkin.id, e.target.value)}
-                  />
-
-                  <div className="mt-3 flex flex-col gap-2">
-                    <textarea
-                      className="input-underline text-sm w-full"
-                      rows={2}
-                      value={feedbackAmend[checkin.id] ?? ''}
-                      placeholder={'Ask AI to amend, e.g. "make it warmer", "add a line about her sleep", "shorten it"'}
-                      onChange={(e) => setFeedbackAmend((a) => ({ ...a, [checkin.id]: e.target.value }))}
-                    />
-                    <div className="flex items-center justify-between flex-wrap gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        loading={feedbackBusy[checkin.id] === 'amend'}
-                        disabled={!(feedbackAmend[checkin.id] ?? '').trim()}
-                        onClick={() => amendFeedback(checkin, previousCheckin)}
-                      >
-                        Amend with AI
-                      </Button>
-                      <div className="flex gap-2">
-                        <Button size="sm" variant="ghost" loading={feedbackBusy[checkin.id] === 'preview'} onClick={() => exportFeedbackPdf(checkin, true)}>
-                          Preview PDF
-                        </Button>
-                        <Button size="sm" variant="ghost" loading={feedbackBusy[checkin.id] === 'export'} onClick={() => exportFeedbackPdf(checkin, false)}>
-                          Download PDF
-                        </Button>
-                        <Button size="sm" loading={feedbackBusy[checkin.id] === 'save'} onClick={() => saveFeedback(checkin)}>
-                          Save
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
                 </div>
 
                 {/* What you actually sent, captured separately so it appears on the record */}

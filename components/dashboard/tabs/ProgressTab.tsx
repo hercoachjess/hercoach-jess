@@ -7,7 +7,7 @@ import {
 } from 'recharts'
 import Card, { CardHeader, CardBody } from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
-import { scoreFromLabel, trainingSessionsCompleted } from '@/lib/utils'
+import { scoreFromLabel, trainingSessionsCompleted, formatDate } from '@/lib/utils'
 import type { CheckinSubmission } from '@/types'
 
 interface Props {
@@ -55,6 +55,9 @@ export default function ProgressTab({ checkins }: Props) {
   const wellbeingRef = useRef<HTMLDivElement>(null)
 
   const sorted = [...checkins].reverse()
+  const reviewed = [...checkins]
+    .filter((c) => c.ai_weekly_review && c.ai_weekly_review.snapshot?.length)
+    .sort((a, b) => (b.week_number ?? 0) - (a.week_number ?? 0))
 
   const weightData = sorted
     .filter((c) => c.payload.weight_kg != null)
@@ -153,6 +156,58 @@ export default function ProgressTab({ checkins }: Props) {
           </ResponsiveContainer>
         </CardBody>
       </Card>
+
+      {reviewed.length > 0 && (
+        <Card>
+          <CardHeader>
+            <span className="text-xs text-[#b8b4ac] tracking-widest uppercase">Coaching reviews</span>
+          </CardHeader>
+          <CardBody>
+            <ol className="flex flex-col gap-4">
+              {reviewed.map((c) => {
+                const r = c.ai_weekly_review!
+                return (
+                  <li key={c.id} className="border-l-2 border-[rgba(200,154,106,0.4)] pl-3">
+                    <div className="flex items-baseline justify-between gap-2 flex-wrap mb-1">
+                      <p className="text-xs text-[#c89a6a] tracking-widest uppercase">
+                        Week {c.week_number ?? '—'}
+                      </p>
+                      <span className="text-[11px] text-[#8a8680]">{formatDate(c.created_at)}</span>
+                    </div>
+                    {r.snapshot.length > 0 && (
+                      <ul className="flex flex-col gap-0.5 mb-2">
+                        {r.snapshot.slice(0, 3).map((line, i) => (
+                          <li key={i} className="text-xs text-[#e0d8cc] leading-relaxed">· {line}</li>
+                        ))}
+                      </ul>
+                    )}
+                    {r.flags.length > 0 && (
+                      <div className="mb-2 px-2 py-1 border-l-2 border-[#c89a6a] bg-[rgba(200,154,106,0.05)]">
+                        <p className="text-[10px] text-[#c89a6a] tracking-wider uppercase mb-0.5">Flags</p>
+                        <ul className="flex flex-col gap-0.5">
+                          {r.flags.map((f, i) => (
+                            <li key={i} className="text-xs text-[#e0d8cc] leading-relaxed">{f}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {r.recommendations.length > 0 && (
+                      <div>
+                        <p className="text-[10px] text-[#8a8680] tracking-wider uppercase mb-0.5">Recommendations</p>
+                        <ul className="flex flex-col gap-0.5">
+                          {r.recommendations.slice(0, 4).map((rec, i) => (
+                            <li key={i} className="text-xs text-[#e0d8cc] leading-relaxed">· {rec}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ol>
+          </CardBody>
+        </Card>
+      )}
     </div>
   )
 }

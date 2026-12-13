@@ -178,7 +178,7 @@ export default function ClientFile({
           <ProgressTab checkins={checkins} />
         )}
         {TABS[activeTab] === 'Meal Plan' && (
-          <MealPlanTab client={client} initialMealPlan={mealPlan} onboarding={onboarding} />
+          <MealPlanTab client={client} initialMealPlan={mealPlan} onboarding={onboarding} checkins={checkins} />
         )}
         {TABS[activeTab] === 'Diet' && (
           <DietTab client={client} submissions={dietSubmissions} />
