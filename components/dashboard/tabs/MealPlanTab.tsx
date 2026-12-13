@@ -9,7 +9,8 @@ import { buildDefaultCustomisation, type PdfCustomisation } from '@/lib/pdf/plan
 import { previewPdf, downloadPdf, pdfFilename } from '@/lib/pdf-client'
 import { formatDate, macrosForKcal, macroGuidance } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
-import type { Client, MealPlan, Meal, MealItem, FoodFact, OnboardingSubmission } from '@/types'
+import type { Client, MealPlan, Meal, MealItem, FoodFact, OnboardingSubmission, CheckinSubmission } from '@/types'
+import LatestCheckinReviewCard from '@/components/dashboard/LatestCheckinReviewCard'
 import { normalizeMealItems } from '@/lib/meal'
 import {
   itemMacros,
@@ -39,9 +40,12 @@ interface Props {
   client: Client
   initialMealPlan: MealPlan | null
   onboarding: OnboardingSubmission | null
+  // Check-ins (newest first) for the "latest coaching review" context
+  // card. Only read here, never written.
+  checkins?: CheckinSubmission[]
 }
 
-export default function MealPlanTab({ client, initialMealPlan, onboarding }: Props) {
+export default function MealPlanTab({ client, initialMealPlan, onboarding, checkins = [] }: Props) {
   const router = useRouter()
   const [mealPlan, setMealPlan] = useState<MealPlan | null>(initialMealPlan)
   const [editing, setEditing] = useState(false)
@@ -609,6 +613,10 @@ export default function MealPlanTab({ client, initialMealPlan, onboarding }: Pro
 
   return (
     <div className="flex flex-col gap-5">
+      {/* Latest coaching review piped from the Check-ins tab — filtered to the
+          nutrition-relevant bullets so Jess sees what to change before drafting. */}
+      <LatestCheckinReviewCard checkins={checkins} focus="nutrition" />
+
       {/* Client food preferences, visible at the top so the coach always sees
           what the client loves / hates / can't eat before generating or editing. */}
       {hasPreferences && (
