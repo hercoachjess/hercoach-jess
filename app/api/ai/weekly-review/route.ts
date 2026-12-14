@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { requireCoach } from '@/lib/supabase/require-coach'
 import { getCoachStyleBlock } from '@/lib/ai/coach-style'
-import { extractJson } from '@/lib/ai/extract-json'
 import type {
   CheckinSubmission,
   OnboardingPayload,
@@ -124,24 +123,76 @@ HOW TO REVIEW (evidence-based, UK dietetic practice)
 - Never crash calories or react to water-weight noise. Protect protein. Respect any disordered-eating history — if anything reads ED-adjacent, low energy availability, or out of scope, flag it and do NOT recommend a deficit.
 - Only fill suggested_targets when a macro change is genuinely warranted this week; otherwise return null.
 
-Respond with a JSON object ONLY, no markdown fences:
-{
-  "snapshot": ["3–5 short factual bullets: where they are vs last week/trend, weight direction, adherence"],
-  "working_well": ["1–3 specific things going well, reference their actual numbers/foods/sessions"],
-  "flags": ["clinical or behavioural concerns for your attention; empty array if none"],
-  "recommendations": ["1–3 specific, actionable changes for this week — plan, food, training, habits; be concrete"],
-  "suggested_targets": null OR { "kcal": number, "protein_g": number, "fat_g": number, "carbs_g": number, "rationale": "one sentence why" },
-  "client_message": "A warm, human WhatsApp-style message to ${firstName} in Jess's voice — leads with the one thing that matters, mentions specifics, no headings/lists, no signoff, UK English, does not sound like AI."
-}`
+Use the submit_weekly_review tool to return the structured review. The client_message is in Jess's voice: warm, human, WhatsApp-style, leads with the one thing that matters, mentions specifics, no headings/lists, no signoff, UK English, does not sound like AI.`
 
+    // tool_use gives us a schema-validated JSON payload from the model
+    // directly, so we never hit a text-parse failure (which was the cause of
+    // the "Couldn't read the AI response. Try again." errors Jess kept
+    // seeing when Sonnet's free-form JSON output occasionally truncated or
+    // added a stray newline inside a string).
     const message = await anthropic.messages.create({
       model: AI_MODELS.smart,
-      max_tokens: 2500,
+      max_tokens: 3000,
+      tools: [
+        {
+          name: 'submit_weekly_review',
+          description: 'Submit the structured weekly review for this client.',
+          input_schema: {
+            type: 'object' as const,
+            properties: {
+              snapshot: {
+                type: 'array',
+                items: { type: 'string' },
+                description: '3 to 5 short factual bullets: where they are vs last week or trend, weight direction, adherence.',
+              },
+              working_well: {
+                type: 'array',
+                items: { type: 'string' },
+                description: '1 to 3 specific things going well; reference their actual numbers, foods, or sessions.',
+              },
+              flags: {
+                type: 'array',
+                items: { type: 'string' },
+                description: 'Clinical or behavioural concerns for the coach\'s attention; empty array if none.',
+              },
+              recommendations: {
+                type: 'array',
+                items: { type: 'string' },
+                description: '1 to 3 specific, actionable changes for this week.',
+              },
+              suggested_targets: {
+                type: 'object',
+                description: 'Only include when a macro change is genuinely warranted this week. Omit the field otherwise.',
+                properties: {
+                  kcal: { type: 'number' },
+                  protein_g: { type: 'number' },
+                  fat_g: { type: 'number' },
+                  carbs_g: { type: 'number' },
+                  rationale: { type: 'string', description: 'One sentence explaining the change.' },
+                },
+                required: ['kcal', 'protein_g', 'fat_g', 'carbs_g', 'rationale'],
+              },
+              client_message: {
+                type: 'string',
+                description: 'A warm WhatsApp-style message to the client in Jess\'s voice.',
+              },
+            },
+            required: ['snapshot', 'working_well', 'flags', 'recommendations', 'client_message'],
+          },
+        },
+      ],
+      tool_choice: { type: 'tool', name: 'submit_weekly_review' },
       messages: [{ role: 'user', content: prompt }],
     })
 
-    const text = message.content[0].type === 'text' ? message.content[0].text : '{}'
-    const parsed = extractJson<{
+    const toolUse = message.content.find(
+      (c): c is Extract<typeof c, { type: 'tool_use' }> => c.type === 'tool_use',
+    )
+    if (!toolUse) {
+      console.error('[weekly-review] no tool_use in response. stop=%s', message.stop_reason)
+      return NextResponse.json({ error: "Couldn't read the AI response. Try again." }, { status: 500 })
+    }
+    const parsed = toolUse.input as {
       snapshot?: string[]
       working_well?: string[]
       flags?: string[]
@@ -152,13 +203,8 @@ Respond with a JSON object ONLY, no markdown fences:
         fat_g: number
         carbs_g: number
         rationale: string
-      } | null
+      }
       client_message?: string
-    }>(text)
-
-    if (!parsed?.client_message && !parsed?.recommendations) {
-      console.error('[weekly-review] parse failed. stop=%s len=%d', message.stop_reason, text.length)
-      return NextResponse.json({ error: "Couldn't read the AI response. Try again." }, { status: 500 })
     }
 
     return NextResponse.json({
