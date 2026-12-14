@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
@@ -19,6 +19,7 @@ import type {
   TrainingPlan,
   DietSubmission,
   WeeklyReview,
+  MacroTargets,
 } from '@/types'
 
 interface Props {
@@ -102,9 +103,19 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
   // "Feedback to client" — the saveable, PDF-able feedback per check-in.
   const [feedbackDrafts, setFeedbackDrafts] = useState<Record<string, string>>({})
   const [feedbackAmend, setFeedbackAmend] = useState<Record<string, string>>({})
-  const [feedbackBusy, setFeedbackBusy] = useState<Record<string, 'generate' | 'amend' | 'save' | 'export' | 'preview' | null>>({})
+  const [feedbackBusy, setFeedbackBusy] = useState<Record<string, 'generate' | 'amend' | 'save' | 'export' | 'preview' | 'sending' | null>>({})
   const [feedbackError, setFeedbackError] = useState<Record<string, string>>({})
   const [feedbackSaved, setFeedbackSaved] = useState<Record<string, boolean>>({})
+  const [autoSaveBusy, setAutoSaveBusy] = useState<Record<string, boolean>>({})
+  // Per-check-in debounce timers for auto-save on typing. Kept in a ref so
+  // state updates don't reset the timer on every keystroke.
+  const autoSaveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
+  // Apply-macros confirmation modal state: before/after preview for one click.
+  const [macroConfirm, setMacroConfirm] = useState<
+    | { checkin: CheckinSubmission; suggested: NonNullable<WeeklyReview['suggested_targets']>; current: MacroTargets }
+    | null
+  >(null)
+  const [macroApplying, setMacroApplying] = useState(false)
   // Preview/download of the raw check-in submission document.
   const [checkinDocBusy, setCheckinDocBusy] = useState<Record<string, 'preview' | 'download' | null>>({})
   const [checkinDocError, setCheckinDocError] = useState<Record<string, string>>({})
@@ -158,10 +169,46 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
   function feedbackValue(checkin: CheckinSubmission): string {
     return feedbackDrafts[checkin.id] ?? checkin.coach_feedback ?? ''
   }
-  function setFeedbackValue(id: string, value: string) {
-    setFeedbackDrafts((d) => ({ ...d, [id]: value }))
-    setFeedbackSaved((s) => ({ ...s, [id]: false }))
+  // Core write — used both by the explicit Save button and by the typing-
+  // debounce auto-save. Returns the Supabase error, if any, so the caller
+  // can surface it to Jess without duplicating supabase.update plumbing.
+  async function persistFeedback(checkin: CheckinSubmission, body: string) {
+    const supabase = createClient()
+    const { error } = await supabase
+      .from('checkin_submissions')
+      .update({ coach_feedback: body, feedback_updated_at: new Date().toISOString() })
+      .eq('id', checkin.id)
+    return error
   }
+  function setFeedbackValue(checkin: CheckinSubmission, value: string) {
+    setFeedbackDrafts((d) => ({ ...d, [checkin.id]: value }))
+    setFeedbackSaved((s) => ({ ...s, [checkin.id]: false }))
+    // Debounced auto-save: fires ~800ms after the last keystroke, so the
+    // draft is never lost if Jess backgrounds the tab mid-edit. The
+    // explicit Save button still works (and doubles as a "confirm it saved"
+    // UI cue for her), but she no longer HAS to remember to click it.
+    const existing = autoSaveTimers.current[checkin.id]
+    if (existing) clearTimeout(existing)
+    autoSaveTimers.current[checkin.id] = setTimeout(async () => {
+      setAutoSaveBusy((b) => ({ ...b, [checkin.id]: true }))
+      const err = await persistFeedback(checkin, value)
+      setAutoSaveBusy((b) => ({ ...b, [checkin.id]: false }))
+      if (err) {
+        setFeedbackError((e) => ({ ...e, [checkin.id]: `Auto-save failed: ${err.message}. Click Save to retry.` }))
+      } else {
+        setFeedbackSaved((s) => ({ ...s, [checkin.id]: true }))
+        router.refresh()
+      }
+    }, 800)
+  }
+  // Cancel any pending debounced auto-save when the tab unmounts, so we
+  // don't write a stale draft after Jess has navigated away.
+  useEffect(() => {
+    const timers = autoSaveTimers.current
+    return () => {
+      for (const id of Object.keys(timers)) clearTimeout(timers[id])
+    }
+  }, [])
 
   // No standalone "generateFeedback" any more — the single "AI coaching
   // review" generator seeds the feedback textarea with its client_message.
@@ -191,7 +238,7 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Failed to amend feedback.')
-      setFeedbackValue(checkin.id, data.draft ?? draft)
+      setFeedbackValue(checkin, data.draft ?? draft)
       setFeedbackAmend((a) => ({ ...a, [checkin.id]: '' }))
     } catch (e: unknown) {
       setFeedbackError((er) => ({ ...er, [checkin.id]: e instanceof Error ? e.message : 'Failed to amend feedback.' }))
@@ -201,16 +248,32 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
   }
 
   async function saveFeedback(checkin: CheckinSubmission) {
+    // Cancel any pending debounced save so it doesn't fire right after this
+    // explicit one and duplicate the write.
+    const t = autoSaveTimers.current[checkin.id]
+    if (t) { clearTimeout(t); delete autoSaveTimers.current[checkin.id] }
     setFeedbackBusy((b) => ({ ...b, [checkin.id]: 'save' }))
+    setFeedbackError((e) => ({ ...e, [checkin.id]: '' }))
+    const error = await persistFeedback(checkin, feedbackValue(checkin))
+    setFeedbackBusy((b) => ({ ...b, [checkin.id]: null }))
+    if (error) { setFeedbackError((e) => ({ ...e, [checkin.id]: `Couldn't save: ${error.message}` })); return }
+    setFeedbackSaved((s) => ({ ...s, [checkin.id]: true }))
+    router.refresh()
+  }
+
+  // Mark the feedback as sent to the client (timestamp only — WhatsApp is
+  // outside this app, so Jess clicks this once she's actually sent it). The
+  // timestamp drives the "Sent 12 Dec" badge on the check-in card.
+  async function markFeedbackSent(checkin: CheckinSubmission) {
+    setFeedbackBusy((b) => ({ ...b, [checkin.id]: 'sending' }))
     setFeedbackError((e) => ({ ...e, [checkin.id]: '' }))
     const supabase = createClient()
     const { error } = await supabase
       .from('checkin_submissions')
-      .update({ coach_feedback: feedbackValue(checkin), feedback_updated_at: new Date().toISOString() })
+      .update({ feedback_sent_at: new Date().toISOString() })
       .eq('id', checkin.id)
     setFeedbackBusy((b) => ({ ...b, [checkin.id]: null }))
-    if (error) { setFeedbackError((e) => ({ ...e, [checkin.id]: `Couldn't save: ${error.message}` })); return }
-    setFeedbackSaved((s) => ({ ...s, [checkin.id]: true }))
+    if (error) { setFeedbackError((e) => ({ ...e, [checkin.id]: `Couldn't mark as sent: ${error.message}` })); return }
     router.refresh()
   }
 
@@ -329,19 +392,27 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
       const data = await res.json()
       if (!res.ok) throw new Error(data.error)
       const supabase = createClient()
-      const { error } = await supabase
-        .from('checkin_submissions')
-        .update({ ai_weekly_review: data.review })
-        .eq('id', checkin.id)
-      if (error) throw new Error(error.message)
-      // Seed the client-facing feedback textarea with the review's draft
-      // message so Jess can edit a real message instead of a blank box.
-      // Only overwrite when nothing is saved yet AND she hasn't typed into
-      // this session's draft, so an existing edit is never clobbered.
       const alreadyHasFeedback = (checkin.coach_feedback ?? '').trim().length > 0
       const hasLocalDraft = (feedbackDrafts[checkin.id] ?? '').trim().length > 0
-      if (data.review?.client_message && !alreadyHasFeedback && !hasLocalDraft) {
+      const shouldSeed = data.review?.client_message && !alreadyHasFeedback && !hasLocalDraft
+      // Write the review AND (when seeding) the AI draft message to
+      // coach_feedback in one row update. Persisting the draft on generate
+      // means closing the tab doesn't lose the AI-suggested starting point
+      // — next time Jess opens the check-in it's already in the textarea
+      // and marked saved, ready to edit.
+      const update: Record<string, unknown> = { ai_weekly_review: data.review }
+      if (shouldSeed) {
+        update.coach_feedback = data.review.client_message
+        update.feedback_updated_at = new Date().toISOString()
+      }
+      const { error } = await supabase
+        .from('checkin_submissions')
+        .update(update)
+        .eq('id', checkin.id)
+      if (error) throw new Error(error.message)
+      if (shouldSeed) {
         setFeedbackDrafts((d) => ({ ...d, [checkin.id]: data.review.client_message }))
+        setFeedbackSaved((s) => ({ ...s, [checkin.id]: true }))
       }
       setReviewState((s) => ({ ...s, [checkin.id]: { loading: false } }))
       router.refresh()
@@ -350,10 +421,28 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
     }
   }
 
-  // Apply the AI's suggested macro targets to the client and their current
-  // meal plan, so the change is live and the meal plan can be rescaled.
-  async function applyMacros(checkin: CheckinSubmission, t: NonNullable<WeeklyReview['suggested_targets']>) {
+  // Open the apply-macros confirmation modal — captures the current client
+  // targets so the modal can render a clear before vs after comparison.
+  // Jess asked for a confirmation step here so a misclick on a small screen
+  // never silently rewrites a client's whole meal plan.
+  function openMacroConfirm(checkin: CheckinSubmission, suggested: NonNullable<WeeklyReview['suggested_targets']>) {
     if (!client) return
+    const current: MacroTargets = mealPlan?.targets ?? {
+      kcal: client.primary_goal_kcal ?? 0,
+      protein_g: client.protein_target_g ?? 0,
+      fat_g: client.fat_target_g ?? 0,
+      carbs_g: client.carbs_target_g ?? 0,
+    }
+    setMacroConfirm({ checkin, suggested, current })
+  }
+
+  // Confirmed in the modal — write the new targets to the client and (if
+  // present) their meal plan, so the change is live and the meal plan can
+  // be rescaled.
+  async function confirmApplyMacros() {
+    if (!macroConfirm || !client) return
+    const { checkin, suggested: t } = macroConfirm
+    setMacroApplying(true)
     setReviewState((s) => ({ ...s, [checkin.id]: { ...(s[checkin.id] || { loading: false }), applied: false, error: undefined } }))
     const supabase = createClient()
     const { error: clientErr } = await supabase
@@ -366,6 +455,7 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
       })
       .eq('id', client.id)
     if (clientErr) {
+      setMacroApplying(false)
       setReviewState((s) => ({ ...s, [checkin.id]: { ...(s[checkin.id] || { loading: false }), error: `Couldn't apply: ${clientErr.message}` } }))
       return
     }
@@ -375,11 +465,14 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
         .update({ targets: { kcal: t.kcal, protein_g: t.protein_g, fat_g: t.fat_g, carbs_g: t.carbs_g }, updated_at: new Date().toISOString() })
         .eq('id', mealPlan.id)
       if (mpErr) {
+        setMacroApplying(false)
         setReviewState((s) => ({ ...s, [checkin.id]: { ...(s[checkin.id] || { loading: false }), error: `Targets saved to client, but meal plan update failed: ${mpErr.message}` } }))
         return
       }
     }
     setReviewState((s) => ({ ...s, [checkin.id]: { ...(s[checkin.id] || { loading: false }), applied: true } }))
+    setMacroApplying(false)
+    setMacroConfirm(null)
     router.refresh()
   }
 
@@ -451,6 +544,7 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
                 <span className="text-xs text-[#b8b4ac]">{formatDate(checkin.created_at)}</span>
                 {!reviewed && isNew && <Badge variant="active">Needs review</Badge>}
                 {reviewed && <Badge variant="paid">Reviewed</Badge>}
+                {checkin.feedback_sent_at && <Badge variant="paid">Sent {formatDate(checkin.feedback_sent_at)}</Badge>}
                 {photos.length > 0 && <Badge variant="default">{photos.length} photo{photos.length === 1 ? '' : 's'}</Badge>}
               </div>
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="rgba(255,255,255,0.2)" strokeWidth="1.2" className={`transition-transform ${isOpen ? 'rotate-90' : ''}`}>
@@ -541,7 +635,7 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
                             {rState?.applied ? (
                               <p className="text-xs text-[#7da87d]">✓ Applied to client &amp; meal plan. Rescale the meals in the Meal Plan tab.</p>
                             ) : (
-                              <Button size="sm" onClick={() => applyMacros(checkin, review.suggested_targets!)}>
+                              <Button size="sm" onClick={() => openMacroConfirm(checkin, review.suggested_targets!)}>
                                 Apply these macros
                               </Button>
                             )}
@@ -561,11 +655,16 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
                       <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
                         <p className="text-xs text-[#b8b4ac] tracking-widest uppercase">Message to client</p>
                         <div className="flex items-center gap-3">
-                          {feedbackSaved[checkin.id]
-                            ? <span className="text-xs text-[#7da87d]">Saved ✓</span>
-                            : checkin.feedback_updated_at
-                              ? <span className="text-xs text-[#8a8680] italic">Saved {formatDate(checkin.feedback_updated_at)}</span>
-                              : null}
+                          {checkin.feedback_sent_at && (
+                            <span className="text-xs text-[#7da87d]">Sent {formatDate(checkin.feedback_sent_at)} ✓</span>
+                          )}
+                          {autoSaveBusy[checkin.id]
+                            ? <span className="text-xs text-[#8a8680] italic">Saving…</span>
+                            : feedbackSaved[checkin.id]
+                              ? <span className="text-xs text-[#7da87d]">Saved ✓</span>
+                              : checkin.feedback_updated_at
+                                ? <span className="text-xs text-[#8a8680] italic">Saved {formatDate(checkin.feedback_updated_at)}</span>
+                                : null}
                         </div>
                       </div>
                       {feedbackError[checkin.id] && <p className="text-xs text-[#b06060] mb-2">{feedbackError[checkin.id]}</p>}
@@ -575,7 +674,7 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
                         rows={10}
                         value={feedbackValue(checkin)}
                         placeholder={review ? "Edit the AI's draft before sending, or rewrite it entirely. Saved on this check-in and used to build the PDF." : "Generate a review above to pre-fill a draft, or write your own. Saved on this check-in and used to build the PDF."}
-                        onChange={(e) => setFeedbackValue(checkin.id, e.target.value)}
+                        onChange={(e) => setFeedbackValue(checkin, e.target.value)}
                       />
 
                       <div className="mt-3 flex flex-col gap-2">
@@ -603,8 +702,16 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
                             <Button size="sm" variant="ghost" loading={feedbackBusy[checkin.id] === 'export'} onClick={() => exportFeedbackPdf(checkin, false)}>
                               Download PDF
                             </Button>
-                            <Button size="sm" loading={feedbackBusy[checkin.id] === 'save'} onClick={() => saveFeedback(checkin)}>
+                            <Button size="sm" variant="ghost" loading={feedbackBusy[checkin.id] === 'save'} onClick={() => saveFeedback(checkin)}>
                               Save
+                            </Button>
+                            <Button
+                              size="sm"
+                              loading={feedbackBusy[checkin.id] === 'sending'}
+                              disabled={!feedbackValue(checkin).trim()}
+                              onClick={() => markFeedbackSent(checkin)}
+                            >
+                              {checkin.feedback_sent_at ? 'Mark as sent again' : 'Mark as sent'}
                             </Button>
                           </div>
                         </div>
@@ -884,6 +991,55 @@ export default function CheckinsTab({ checkins, client, onboarding, mealPlan, tr
           </div>
         )}
       </Modal>
+
+      {/* Apply macros confirmation — Jess asked for an explicit before/after
+          check so a mis-tap never silently rewrites a client's whole plan. */}
+      <Modal
+        open={!!macroConfirm}
+        onClose={() => { if (!macroApplying) setMacroConfirm(null) }}
+        title="Apply these new macros?"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setMacroConfirm(null)} disabled={macroApplying}>Cancel</Button>
+            <Button onClick={confirmApplyMacros} loading={macroApplying}>Apply macros</Button>
+          </>
+        }
+      >
+        {macroConfirm && (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-[#e0d8cc] leading-relaxed">
+              This updates {client?.full_name?.split(' ')[0] || 'the client'}&apos;s targets
+              {mealPlan?.id ? ' and their saved meal plan' : ''}. The meal plan still needs rescaling in the Meal Plan tab afterwards.
+            </p>
+            <div className="grid grid-cols-5 gap-2 text-xs">
+              <div></div>
+              <div className="text-[#8a8680] tracking-wider uppercase">kcal</div>
+              <div className="text-[#8a8680] tracking-wider uppercase">Protein</div>
+              <div className="text-[#8a8680] tracking-wider uppercase">Fat</div>
+              <div className="text-[#8a8680] tracking-wider uppercase">Carbs</div>
+
+              <div className="text-[#b8b4ac]">Now</div>
+              <div className="text-[#e0d8cc]">{macroConfirm.current.kcal}</div>
+              <div className="text-[#e0d8cc]">{macroConfirm.current.protein_g}g</div>
+              <div className="text-[#e0d8cc]">{macroConfirm.current.fat_g}g</div>
+              <div className="text-[#e0d8cc]">{macroConfirm.current.carbs_g}g</div>
+
+              <div className="text-[#7da87d]">New</div>
+              <div className="text-[#f0ece4] font-medium">{macroConfirm.suggested.kcal}</div>
+              <div className="text-[#f0ece4] font-medium">{macroConfirm.suggested.protein_g}g</div>
+              <div className="text-[#f0ece4] font-medium">{macroConfirm.suggested.fat_g}g</div>
+              <div className="text-[#f0ece4] font-medium">{macroConfirm.suggested.carbs_g}g</div>
+
+              <div className="text-[#8a8680]">Change</div>
+              <MacroDelta from={macroConfirm.current.kcal} to={macroConfirm.suggested.kcal} unit="" />
+              <MacroDelta from={macroConfirm.current.protein_g} to={macroConfirm.suggested.protein_g} unit="g" />
+              <MacroDelta from={macroConfirm.current.fat_g} to={macroConfirm.suggested.fat_g} unit="g" />
+              <MacroDelta from={macroConfirm.current.carbs_g} to={macroConfirm.suggested.carbs_g} unit="g" />
+            </div>
+            <p className="text-xs text-[#b8b4ac] italic leading-relaxed">{macroConfirm.suggested.rationale}</p>
+          </div>
+        )}
+      </Modal>
     </div>
   )
 }
@@ -931,4 +1087,12 @@ function RowFull({ label, value }: { label: string; value: string }) {
       <p className="text-sm text-[#e0d8cc] leading-relaxed">{value}</p>
     </div>
   )
+}
+
+function MacroDelta({ from, to, unit }: { from: number; to: number; unit: string }) {
+  const diff = to - from
+  if (diff === 0) return <span className="text-[#8a8680]">no change</span>
+  const colour = diff > 0 ? '#7da87d' : '#c89a6a'
+  const sign = diff > 0 ? '+' : ''
+  return <span style={{ color: colour }}>{sign}{diff}{unit}</span>
 }
