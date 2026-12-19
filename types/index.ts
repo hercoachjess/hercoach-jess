@@ -126,6 +126,7 @@ export interface CheckinSubmission {
   coach_feedback?: string | null
   coach_feedback_areas?: string[] | null
   feedback_updated_at?: string | null
+  feedback_sent_at?: string | null
 }
 
 // AI weekly review — pulls the check-in, trend, current plan + goals, and
