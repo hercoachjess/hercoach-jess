@@ -123,22 +123,22 @@ HOW TO REVIEW (evidence-based, UK dietetic practice)
 - Never crash calories or react to water-weight noise. Protect protein. Respect any disordered-eating history — if anything reads ED-adjacent, low energy availability, or out of scope, flag it and do NOT recommend a deficit.
 - Only fill suggested_targets when a macro change is genuinely warranted this week; otherwise return null.
 
-Use the submit_weekly_review tool to return the structured review. The client_message is in Jess's voice: warm, human, WhatsApp-style, leads with the one thing that matters, mentions specifics, no headings/lists, no signoff, UK English, does not sound like AI.`
+Return the structured review as JSON matching the provided schema. The client_message is in Jess's voice: warm, human, WhatsApp-style, leads with the one thing that matters, mentions specifics, no headings/lists, no signoff, UK English, does not sound like AI.`
 
-    // tool_use gives us a schema-validated JSON payload from the model
-    // directly, so we never hit a text-parse failure (which was the cause of
-    // the "Couldn't read the AI response. Try again." errors Jess kept
-    // seeing when Sonnet's free-form JSON output occasionally truncated or
-    // added a stray newline inside a string).
+    // Structured outputs (output_config.format) make the API return JSON that
+    // is guaranteed to match this schema, so there's no free-text parsing to
+    // fail. (This replaced a forced tool call — tool_choice "tool"/"any" — which
+    // Claude Sonnet 5.5 rejects with a 400.) Schema rules: every object sets
+    // additionalProperties: false; no numeric min/max constraints.
     const message = await anthropic.messages.create({
       model: AI_MODELS.smart,
-      max_tokens: 3000,
-      tools: [
-        {
-          name: 'submit_weekly_review',
-          description: 'Submit the structured weekly review for this client.',
-          input_schema: {
-            type: 'object' as const,
+      max_tokens: 4000,
+      output_config: {
+        format: {
+          type: 'json_schema',
+          schema: {
+            type: 'object',
+            additionalProperties: false,
             properties: {
               snapshot: {
                 type: 'array',
@@ -162,6 +162,7 @@ Use the submit_weekly_review tool to return the structured review. The client_me
               },
               suggested_targets: {
                 type: 'object',
+                additionalProperties: false,
                 description: 'Only include when a macro change is genuinely warranted this week. Omit the field otherwise.',
                 properties: {
                   kcal: { type: 'number' },
@@ -180,19 +181,33 @@ Use the submit_weekly_review tool to return the structured review. The client_me
             required: ['snapshot', 'working_well', 'flags', 'recommendations', 'client_message'],
           },
         },
-      ],
-      tool_choice: { type: 'tool', name: 'submit_weekly_review' },
+      },
       messages: [{ role: 'user', content: prompt }],
     })
 
-    const toolUse = message.content.find(
-      (c): c is Extract<typeof c, { type: 'tool_use' }> => c.type === 'tool_use',
-    )
-    if (!toolUse) {
-      console.error('[weekly-review] no tool_use in response. stop=%s', message.stop_reason)
-      return NextResponse.json({ error: "Couldn't read the AI response. Try again." }, { status: 500 })
+    // The schema-valid JSON arrives in the text block. Only trust it when the
+    // model finished normally — a refusal or hitting max_tokens can cut it off.
+    if (message.stop_reason !== 'end_turn') {
+      console.error('[weekly-review] unexpected stop_reason=%s', message.stop_reason)
+      const reason = message.stop_reason === 'max_tokens'
+        ? 'The review ran too long to finish. Please try again.'
+        : "The AI couldn't complete this review. Please try again."
+      return NextResponse.json({ error: reason }, { status: 500 })
     }
-    const parsed = toolUse.input as {
+    const textBlock = message.content.find(
+      (c): c is Extract<typeof c, { type: 'text' }> => c.type === 'text',
+    )
+    let raw: unknown = null
+    try {
+      raw = textBlock ? JSON.parse(textBlock.text) : null
+    } catch {
+      raw = null
+    }
+    if (!raw || typeof raw !== 'object') {
+      console.error('[weekly-review] no parseable JSON in response')
+      return NextResponse.json({ error: "Couldn't read the AI response. Please try again." }, { status: 500 })
+    }
+    const parsed = raw as {
       snapshot?: string[]
       working_well?: string[]
       flags?: string[]

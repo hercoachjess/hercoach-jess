@@ -4,6 +4,7 @@ import { requireCoach } from '@/lib/supabase/require-coach'
 import { getCoachStyleBlock } from '@/lib/ai/coach-style'
 import type { CheckinPayload } from '@/types'
 import { AI_MODELS } from '@/lib/ai/models'
+import { responseText } from '@/lib/ai/response-text'
 
 // Anthropic can run 20-40s on the longer prompts. Vercel default is 10s.
 export const maxDuration = 60
@@ -129,7 +130,7 @@ ${styleRules}`
       messages: [{ role: 'user', content: prompt }],
     })
 
-    const text = message.content[0].type === 'text' ? message.content[0].text : ''
+    const text = responseText(message, '')
     return NextResponse.json({ draft: text.trim() })
   } catch (err) {
     console.error('[checkin-feedback] error:', err)

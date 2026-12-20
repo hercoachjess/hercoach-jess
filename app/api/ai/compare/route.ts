@@ -4,6 +4,7 @@ import { requireCoach } from '@/lib/supabase/require-coach'
 import { getCoachStyleBlock } from '@/lib/ai/coach-style'
 import type { CheckinPayload } from '@/types'
 import { AI_MODELS } from '@/lib/ai/models'
+import { responseText } from '@/lib/ai/response-text'
 
 // Anthropic streaming responses can run 20-40s on the longer prompts.
 // Vercel default is 10s, bump to 60s so requests dont timeout mid-call.
@@ -92,7 +93,7 @@ Instructions:
       messages: [{ role: 'user', content: prompt }],
     })
 
-    const text = message.content[0].type === 'text' ? message.content[0].text : ''
+    const text = responseText(message, '')
     return NextResponse.json({ draft: text })
   } catch (err) {
     console.error('AI compare error:', err)
