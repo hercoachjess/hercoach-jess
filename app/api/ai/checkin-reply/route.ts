@@ -6,6 +6,7 @@ import { getCoachStyleBlock } from '@/lib/ai/coach-style'
 import { extractJson } from '@/lib/ai/extract-json'
 import type { CheckinSubmission, OnboardingPayload, Client, ClientNote } from '@/types'
 import { AI_MODELS } from '@/lib/ai/models'
+import { responseText } from '@/lib/ai/response-text'
 
 // Anthropic streaming responses can run 20-40s on the longer prompts.
 // Vercel default is 10s, bump to 60s so requests dont timeout mid-call.
@@ -158,7 +159,7 @@ Respond with a JSON object ONLY, no markdown fences:
       messages: [{ role: 'user', content: prompt }],
     })
 
-    const text = message.content[0].type === 'text' ? message.content[0].text : '{}'
+    const text = responseText(message, '{}')
     const parsed = extractJson<{ reply: string; concerns?: string[] }>(text)
     if (!parsed?.reply) {
       console.error('[checkin-reply] parse failed. stop=%s len=%d', message.stop_reason, text.length)

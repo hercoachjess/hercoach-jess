@@ -6,6 +6,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { extractJson } from '@/lib/ai/extract-json'
 import type { Client, CheckinSubmission, Meal, MacroTargets, FoodFact } from '@/types'
 import { AI_MODELS } from '@/lib/ai/models'
+import { responseText } from '@/lib/ai/response-text'
 
 // Anthropic can run 20-40s on the longer prompts. Vercel default is 10s.
 export const maxDuration = 60
@@ -120,7 +121,7 @@ Respond with a JSON object ONLY, no markdown fences, in this exact structure:
       messages: [{ role: 'user', content: prompt }],
     })
 
-    const text = message.content[0].type === 'text' ? message.content[0].text : '{}'
+    const text = responseText(message, '{}')
     const parsed = extractJson<{ food_facts?: FoodFact[] }>(text)
     if (!parsed || !Array.isArray(parsed.food_facts)) {
       console.error('[food-science] JSON parse failed. Raw:', text.slice(0, 400))
